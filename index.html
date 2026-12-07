@@ -1,0 +1,119 @@
+<!doctype html>
+<html lang="id">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Karakter AI - dunia lingkaran</title>
+    <style>
+      html,
+      body {
+        margin: 0;
+        height: 100%;
+        overflow: hidden;
+        background: #f3f1ea;
+      }
+      canvas {
+        display: block;
+      }
+      body,
+      button,
+      input {
+        font-family: ui-monospace, Consolas, monospace;
+        font-size: 13px;
+      }
+      button,
+      input {
+        padding: 6px 10px;
+        background: #fbfaf5;
+        color: #222;
+        border: 1.5px solid #222;
+        border-radius: 4px;
+      }
+      button {
+        cursor: pointer;
+      }
+      #toolbar {
+        position: fixed;
+        left: 50%;
+        bottom: 24px;
+        transform: translateX(-50%);
+        display: flex;
+        flex-wrap: wrap;
+        justify-content: center;
+        gap: 8px;
+        width: max-content;
+        max-width: 94vw;
+      }
+      button.aktif {
+        background: #222;
+        color: #fbfaf5;
+      }
+      #chat-input {
+        position: fixed;
+        left: 50%;
+        top: 16px;
+        transform: translateX(-50%);
+        width: min(420px, 70vw);
+      }
+      #info {
+        position: fixed;
+        left: 12px;
+        top: 12px;
+        color: #555;
+        font-size: 12px;
+      }
+      #side {
+        position: fixed;
+        left: 12px;
+        bottom: 24px;
+        width: 270px;
+        color: #333;
+        font-size: 12px;
+        line-height: 1.5;
+        pointer-events: none;
+      }
+      #pikiran {
+        margin-top: 8px;
+        color: #777;
+        font-size: 11px;
+        min-height: 1.4em;
+      }
+      #bubble {
+        position: fixed;
+        display: none;
+        max-width: 220px;
+        padding: 6px 10px;
+        background: #fbfaf5;
+        color: #222;
+        border: 1.5px solid #222;
+        border-radius: 12px;
+        font-size: 12px;
+        transform: translate(-50%, -100%);
+        pointer-events: none;
+      }
+    </style>
+  </head>
+  <body>
+    <div id="info"></div>
+    <input
+      id="chat-input"
+      placeholder="bicara dengan karakter, lalu Enter..."
+      autocomplete="off"
+    />
+    <div id="side">
+      <div id="chat"></div>
+      <div id="pikiran"></div>
+    </div>
+    <div id="bubble"></div>
+    <div id="toolbar">
+      <button id="btn-kubus">+ Kubus</button>
+      <button id="btn-bola">+ Bola</button>
+      <button id="btn-kotakpos">+ Kotak pos</button>
+      <button id="btn-tanam">Tanam bunga</button>
+      <button id="btn-hapus">Hapus benda</button>
+      <button id="btn-reset">Reset dunia</button>
+      <button id="btn-lupa">Lupakan semua</button>
+    </div>
+    <script type="module" src="/src/main.js"></script>
+  </body>
+</html>
