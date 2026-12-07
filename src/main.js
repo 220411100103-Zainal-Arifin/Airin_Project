@@ -29,7 +29,7 @@ async function main() {
   const BG = 0xf3f1ea;
   const scene = new THREE.Scene();
   scene.background = new THREE.Color(BG);
-  scene.fog = new THREE.Fog(BG, 24, 58);
+  scene.fog = new THREE.Fog(BG, 34, 90);
 
   const camera = new THREE.PerspectiveCamera(
     40,
@@ -37,7 +37,7 @@ async function main() {
     0.1,
     150,
   );
-  camera.position.set(0, 10, 19);
+  camera.position.set(0, 14, 25);
 
   const renderer = new THREE.WebGLRenderer({ antialias: true });
   renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
@@ -61,12 +61,12 @@ async function main() {
   sun.castShadow = true;
   sun.shadow.mapSize.set(2048, 2048);
   Object.assign(sun.shadow.camera, {
-    left: -13,
-    right: 13,
-    top: 13,
-    bottom: -13,
+    left: -19,
+    right: 19,
+    top: 19,
+    bottom: -19,
     near: 1,
-    far: 40,
+    far: 70,
   });
   sun.shadow.radius = 4;
   scene.add(sun);
@@ -99,7 +99,7 @@ async function main() {
   );
 
   // ---- Arena lingkaran: dinding tak terlihat berbentuk cincin ----
-  const ARENA_R = 9;
+  const ARENA_R = 14;
   const MARGIN = 0.7; // jarak aman karakter dari tepi
   const clampToArena = (p, m = MARGIN) => {
     const max = ARENA_R - m;
@@ -151,7 +151,7 @@ async function main() {
   const rocks = []; // { x, z, r }
   {
     const rng = mulberry32(7);
-    for (let i = 0; i < 9; i++) {
+    for (let i = 0; i < 16; i++) {
       let x = 0;
       let z = 0;
       let r = 0.5;
@@ -197,33 +197,6 @@ async function main() {
     return p;
   };
 
-  // ---- Petak tanah: satu-satunya tempat bunga dapat ditanam ----
-  const petak = (() => {
-    for (let i = 0; i < 90; i++) {
-      const a = (i / 90) * Math.PI * 2 + 0.9;
-      const x = Math.cos(a) * 5.2;
-      const z = Math.sin(a) * 5.2;
-      if (rocks.every((k) => Math.hypot(k.x - x, k.z - z) > k.r + 2.6))
-        return { x, z, r: 1.7 };
-    }
-    return { x: 0, z: -4.6, r: 1.7 };
-  })();
-  {
-    const tanah = new THREE.Mesh(
-      new THREE.CircleGeometry(petak.r, 48),
-      toon(0x9a8a72),
-    );
-    tanah.rotation.x = -Math.PI / 2;
-    tanah.position.set(petak.x, 0.015, petak.z);
-    tanah.receiveShadow = true;
-    const tepi = new THREE.Mesh(
-      new THREE.RingGeometry(petak.r - 0.07, petak.r, 48),
-      new THREE.MeshBasicMaterial({ color: 0x25232b }),
-    );
-    tepi.rotation.x = -Math.PI / 2;
-    tepi.position.set(petak.x, 0.02, petak.z);
-    scene.add(tanah, tepi);
-  }
   const grassSpots = []; // titik rumpun rumput, untuk disentuh karakter
 
   // ---- Rumput: rumpun kecil, satu InstancedMesh ----
@@ -231,7 +204,7 @@ async function main() {
     const rng = mulberry32(21);
     const geo = new THREE.ConeGeometry(0.045, 0.28, 4);
     geo.translate(0, 0.17, 0);
-    const N = 270;
+    const N = 600;
     const grass = new THREE.InstancedMesh(geo, toon(0x3d3b45), N);
     grass.receiveShadow = true;
     const dummy = new THREE.Object3D();
@@ -241,10 +214,7 @@ async function main() {
       const d = 0.8 + Math.sqrt(rng()) * (ARENA_R - 1.4);
       const cx = Math.cos(a) * d;
       const cz = Math.sin(a) * d;
-      if (
-        rocks.some((k) => Math.hypot(k.x - cx, k.z - cz) < k.r + 0.3) ||
-        Math.hypot(cx - petak.x, cz - petak.z) < petak.r + 0.25
-      )
+      if (rocks.some((k) => Math.hypot(k.x - cx, k.z - cz) < k.r + 0.3))
         continue;
       grassSpots.push({ x: cx, z: cz });
       for (let b = 0; b < 3 && i < N; b++, i++) {
@@ -371,6 +341,19 @@ async function main() {
   mouths.open.position.set(0, -0.21, 0.47);
   mouths.smirk.rotation.z = Math.PI + 0.35;
   mouths.smirk.position.set(0.05, -0.17, 0.47);
+  mouths.soft = new THREE.Mesh(mouthGeo, ink);
+  mouths.soft.rotation.z = Math.PI;
+  mouths.soft.scale.set(0.7, 0.7, 1);
+  mouths.soft.position.set(0, -0.19, 0.47);
+  mouths.grin = new THREE.Mesh(mouthGeo, ink);
+  mouths.grin.rotation.z = Math.PI;
+  mouths.grin.scale.set(1.55, 1.3, 1);
+  mouths.grin.position.set(0, -0.15, 0.47);
+  mouths.kecil = new THREE.Mesh(new THREE.SphereGeometry(0.022, 10, 8), ink);
+  mouths.kecil.position.set(0, -0.21, 0.47);
+  mouths.tawa = new THREE.Mesh(new THREE.SphereGeometry(0.05, 12, 10), ink);
+  mouths.tawa.scale.set(1.7, 1.15, 0.6);
+  mouths.tawa.position.set(0, -0.19, 0.47);
   for (const m of Object.values(mouths)) {
     m.visible = false;
     headG.add(m);
@@ -389,79 +372,157 @@ async function main() {
     blush: 0,
     bounce: 0, // lompat-lompat kecil saat diam
     shake: 0, // gemetar
-    mouth: "flat",
+    gx: 0, // arah pandang: -1 kiri .. 1 kanan
+    gy: 0, // -1 bawah .. 1 atas
+    mouth: "soft",
     arc: false,
   };
   const E = (o) => ({ ...BASE, ...o });
   const EXPR = {
     tenang: E({}),
+    ceria: E({ browY: 0.015, tilt: 0.05, blush: 0.2, bounce: 0.03 }),
+    murung: E({
+      lid: 0.78,
+      bl: -0.2,
+      br: -0.2,
+      nod: 0.1,
+      tilt: -0.06,
+      mouth: "flat",
+      gy: -0.4,
+    }),
     senang: E({
       arc: true,
-      mouth: "smile",
-      browY: 0.01,
-      tilt: 0.06,
-      nod: -0.05,
-      bounce: 0.07,
+      mouth: "grin",
+      browY: 0.02,
+      tilt: 0.08,
+      nod: -0.06,
+      bounce: 0.09,
+      blush: 0.4,
+    }),
+    antusias: E({
+      eye: 1.35,
+      browY: 0.07,
+      tilt: 0.1,
+      nod: -0.1,
+      bounce: 0.13,
+      blush: 0.35,
+      mouth: "grin",
+    }),
+    tertawa: E({
+      arc: true,
+      mouth: "tawa",
+      browY: 0.03,
+      tilt: 0.14,
+      nod: -0.12,
+      bounce: 0.15,
+      blush: 0.5,
     }),
     penasaran: E({
       eye: 1.3,
-      browY: 0.04,
-      bl: -0.2,
-      br: -0.2,
-      tilt: 0.24,
+      browY: 0.05,
+      bl: -0.15,
+      br: -0.15,
+      tilt: 0.26,
       nod: -0.05,
+      mouth: "kecil",
+      gy: 0.5,
     }),
-    kaget: E({
-      eye: 1.5,
-      browY: 0.06,
-      bl: -0.1,
-      br: -0.1,
-      mouth: "open",
-      nod: -0.12,
+    berpikir: E({
+      lid: 0.85,
+      bl: 0.3,
+      br: -0.25,
+      tilt: -0.2,
+      nod: -0.04,
+      mouth: "flat",
+      gx: -0.7,
+      gy: 0.8,
     }),
-    takut: E({
-      eye: 1.4,
-      browY: 0.04,
-      bl: -0.4,
-      br: -0.4,
-      mouth: "frown",
+    ragu: E({
+      lid: 0.8,
+      bl: 0.3,
+      br: -0.2,
+      tilt: -0.16,
       nod: 0.05,
-      shake: 0.02,
-    }),
-    sedih: E({
-      eye: 0.95,
-      lid: 0.7,
-      bl: -0.35,
-      br: -0.35,
-      mouth: "frown",
-      nod: 0.2,
-    }),
-    marah: E({
-      eye: 0.9,
-      lid: 0.6,
-      bl: 0.5,
-      br: 0.5,
-      mouth: "frown",
-      nod: 0.06,
-    }),
-    bosan: E({ lid: 0.4, tilt: -0.13, nod: 0.1 }),
-    malu: E({ lid: 0.8, blush: 1, mouth: "smile", nod: 0.2, tilt: 0.1 }),
-    bangga: E({
-      arc: true,
-      mouth: "smile",
-      bl: 0.15,
-      br: 0.15,
-      nod: -0.16,
-      bounce: 0.04,
+      mouth: "smirk",
+      gx: 0.8,
+      gy: -0.1,
     }),
     bingung: E({
       eye: 1.1,
       browY: 0.03,
       bl: 0.35,
       br: -0.3,
-      tilt: -0.22,
+      tilt: -0.24,
       mouth: "frown",
+      gx: 0.5,
+      gy: 0.3,
     }),
+    kaget: E({
+      eye: 1.55,
+      browY: 0.07,
+      bl: -0.1,
+      br: -0.1,
+      mouth: "open",
+      nod: -0.14,
+    }),
+    takut: E({
+      eye: 1.4,
+      browY: 0.05,
+      bl: -0.45,
+      br: -0.45,
+      mouth: "frown",
+      nod: 0.06,
+      shake: 0.02,
+      gy: -0.3,
+    }),
+    sedih: E({
+      eye: 0.95,
+      lid: 0.7,
+      bl: -0.4,
+      br: -0.4,
+      mouth: "frown",
+      nod: 0.22,
+      blush: 0.15,
+      gy: -0.6,
+    }),
+    kecewa: E({
+      lid: 0.75,
+      bl: -0.3,
+      br: -0.3,
+      mouth: "frown",
+      nod: 0.16,
+      tilt: -0.08,
+      gy: -0.5,
+    }),
+    marah: E({
+      eye: 0.9,
+      lid: 0.6,
+      bl: 0.55,
+      br: 0.55,
+      mouth: "frown",
+      nod: 0.08,
+    }),
+    bosan: E({ lid: 0.4, tilt: -0.13, nod: 0.1, mouth: "flat", gx: -0.5 }),
+    malu: E({
+      lid: 0.8,
+      blush: 1,
+      mouth: "soft",
+      nod: 0.2,
+      tilt: 0.1,
+      gx: 0.6,
+      gy: -0.5,
+    }),
+    bangga: E({
+      arc: true,
+      mouth: "grin",
+      bl: 0.15,
+      br: 0.15,
+      nod: -0.18,
+      bounce: 0.05,
+      blush: 0.25,
+    }),
+    lega: E({ arc: true, mouth: "soft", nod: 0.12, tilt: 0.05, blush: 0.2 }),
+    serius: E({ lid: 0.78, bl: 0.28, br: 0.28, mouth: "flat", nod: 0.05 }),
     usil: E({
       eye: 0.85,
       lid: 0.7,
@@ -472,6 +533,29 @@ async function main() {
       bounce: 0.05,
     }),
   };
+  // nilai rasa tiap emosi; suasana hati bergerak ke arahnya lalu perlahan meluruh
+  const VAL = {
+    senang: 0.6,
+    antusias: 0.8,
+    tertawa: 0.8,
+    bangga: 0.5,
+    lega: 0.4,
+    ceria: 0.3,
+    malu: 0.2,
+    penasaran: 0.1,
+    kaget: 0,
+    berpikir: 0,
+    bingung: -0.1,
+    ragu: -0.15,
+    serius: -0.05,
+    bosan: -0.2,
+    murung: -0.3,
+    kecewa: -0.45,
+    sedih: -0.5,
+    takut: -0.5,
+    marah: -0.6,
+  };
+  const mood = { v: 0 };
   const NUM_KEYS = [
     "eye",
     "lid",
@@ -483,11 +567,15 @@ async function main() {
     "blush",
     "bounce",
     "shake",
+    "gx",
+    "gy",
   ];
   const faceCur = { ...BASE };
   const faceTgt = { ...BASE };
   let exprName = "tenang";
   let exprUntil = 0;
+  let talking = false; // mulut bergerak saat ucapan sedang mengalir
+  let talkUntil = 0;
   const hop = { y: 0, v: 0 };
   const blink = { next: performance.now() + 2500, t: 0 };
 
@@ -563,27 +651,42 @@ async function main() {
   }
 
   const FX_FOR = {
-    senang: ["heart", 3],
+    senang: ["heart", 2],
+    antusias: ["heart", 3],
     bangga: ["heart", 2],
+    malu: ["heart", 1],
     penasaran: ["ask", 1],
     bingung: ["ask", 2],
+    berpikir: ["dots", 1],
+    ragu: ["dots", 1],
+    kecewa: ["dots", 1],
+    bosan: ["dots", 1],
     kaget: ["bang", 1],
     takut: ["bang", 1],
     marah: ["anger", 1],
-    bosan: ["dots", 1],
   };
   function emote(name, secs = 3.5) {
     if (!EXPR[name]) name = "tenang";
     exprName = name;
     exprUntil = performance.now() + secs * 1000;
     Object.assign(faceTgt, EXPR[name]);
+    mood.v = clamp(mood.v + ((VAL[name] ?? 0) - mood.v) * 0.35, -1, 1);
     const f = FX_FOR[name];
-    if (f) spawnFx(f[0], f[1]);
+    if (f && secs > 0) spawnFx(f[0], f[1]);
     if (name === "kaget" || name === "takut") hop.v = 3.2;
+    if (name === "tertawa" || name === "antusias") hop.v = 2.2;
   }
 
   function updateFace(dt, now, holding) {
-    if (exprName !== "tenang" && now > exprUntil) emote("tenang", 0);
+    mood.v *= Math.exp(-dt / 25);
+    // tanpa emosi eksplisit, wajah dasar mengikuti suasana hati (tidak pernah benar-benar datar)
+    if (now > exprUntil) {
+      const b = mood.v > 0.3 ? "ceria" : mood.v < -0.3 ? "murung" : "tenang";
+      if (exprName !== b) {
+        exprName = b;
+        Object.assign(faceTgt, EXPR[b]);
+      }
+    }
     const k = 1 - Math.exp(-dt * 14);
     for (const key of NUM_KEYS)
       faceCur[key] += (faceTgt[key] - faceCur[key]) * k;
@@ -595,7 +698,13 @@ async function main() {
     if (blink.t > 0) blink.t -= dt;
     const bl = blink.t > 0 ? 0.1 : 1;
 
+    // mata dan kepala bergerak halus saat diam
+    const idle = now > exprUntil ? 1 : 0.35;
+    const gx = faceCur.gx + Math.sin(now / 1700) * 0.35 * idle;
+    const gy = faceCur.gy + Math.sin(now / 2300 + 1) * 0.2 * idle;
+
     for (let i = 0; i < 2; i++) {
+      const s = i === 0 ? -1 : 1;
       eyes[i].visible = !faceTgt.arc;
       arcEyes[i].visible = faceTgt.arc;
       eyes[i].scale.set(
@@ -603,15 +712,29 @@ async function main() {
         faceCur.eye * faceCur.lid * bl,
         faceCur.eye,
       );
+      eyes[i].position.x = s * 0.17 + gx * 0.028;
+      eyes[i].position.y = -0.07 + gy * 0.024;
       brows[i].position.y = 0.07 + faceCur.browY;
-      blushes[i].material.opacity = faceCur.blush * 0.65;
+      blushes[i].material.opacity = clamp(faceCur.blush, 0, 1) * 0.65;
     }
     brows[0].rotation.z = -faceCur.bl; // kiri: marah = ujung dalam turun
     brows[1].rotation.z = faceCur.br;
-    for (const [name, m] of Object.entries(mouths))
-      m.visible = name === faceTgt.mouth;
-    headG.rotation.z = faceCur.tilt;
-    headG.rotation.x = faceCur.nod;
+
+    // bicara: mulut membuka dan menutup
+    let m = faceTgt.mouth;
+    if (talking) {
+      const cyc =
+        m === "frown"
+          ? ["kecil", "frown", "open"]
+          : ["open", "kecil", m, "open"];
+      m = cyc[Math.floor(now / 110) % cyc.length];
+    }
+    for (const [name, mesh] of Object.entries(mouths))
+      mesh.visible = name === m;
+
+    headG.rotation.z = faceCur.tilt + Math.sin(now / 3100) * 0.03 * idle;
+    headG.rotation.x = faceCur.nod + (talking ? Math.sin(now / 150) * 0.03 : 0);
+    headG.rotation.y = Math.sin(now / 2600) * 0.07 * idle + gx * 0.05;
 
     // tangan terangkat saat membawa benda
     for (let i = 0; i < 2; i++) {
@@ -636,7 +759,7 @@ async function main() {
 
   // ---- Karakter: keadaan dan benda kinematik ----
   const char = { x: 0, z: 0, yaw: 0, moving: false, held: null, heldSince: 0 };
-  const SPEED = 2.4;
+  const SPEED = 3.4;
   const TURN = 8;
 
   const charBody = world.createRigidBody(
@@ -701,7 +824,7 @@ async function main() {
   function refreshInfo() {
     const mode =
       ui.mode === "tanam"
-        ? "MODE TANAM: klik di dalam petak tanah"
+        ? "MODE TANAM: klik tanah di mana saja"
         : ui.mode === "hapus"
           ? "MODE HAPUS: klik benda untuk menghilangkannya"
           : "seret benda untuk memindahkannya";
@@ -722,7 +845,7 @@ async function main() {
 
   function randomSpawn() {
     const a = rand(0, Math.PI * 2);
-    const d = rand(1.8, 5.5);
+    const d = rand(2, 9);
     return { x: Math.cos(a) * d, y: 4, z: Math.sin(a) * d };
   }
 
@@ -834,7 +957,14 @@ async function main() {
       new THREE.MeshBasicMaterial({ visible: false }),
     );
     hit.position.y = 0.45;
-    g.add(batang, kepala, ...daun, hit);
+    const alas = new THREE.Mesh(
+      new THREE.CircleGeometry(0.2, 16),
+      toon(0x8a7a62),
+    );
+    alas.rotation.x = -Math.PI / 2;
+    alas.position.y = 0.025;
+    alas.receiveShadow = true;
+    g.add(alas, batang, kepala, ...daun, hit);
     const body = {
       isStub: true,
       translation: () => ({ x, y: 0, z }),
@@ -1046,7 +1176,7 @@ async function main() {
       const pos = resolveTarget(target);
       if (!pos) return { ok: false, reason: "target tidak ditemukan" };
       elapsed += dt;
-      if (elapsed > 12) {
+      if (elapsed > 16) {
         char.moving = false;
         return { ok: false, reason: "waktu habis" };
       }
@@ -1517,6 +1647,10 @@ async function main() {
     obs: {},
     ditanya: {},
     jawaban: {},
+    relasi: 0, // kedekatan dengan lawan bicara: -1 .. 1
+    akrab: 0, // jumlah obrolan
+    kebiasaan: {}, // seberapa sering tiap aktivitas dilakukan
+    kenangan: [], // peristiwa berkesan { t, v, at }
   });
   function loadMind() {
     try {
@@ -1638,22 +1772,23 @@ async function main() {
   // Karakter tidak berkomentar spontan; ia hanya bertanya (berdasarkan pengamatannya)
   // atau menjawab Pencipta.
   // ===============================================================
-  const SYSTEM = `Kamu sosok yang baru "terbangun" di dunia 3D kecil berisi batu, rumput, dan benda-benda yang ditaruh oleh "Pencipta". Kamu bukan anak kecil: kamu tenang, cermat, dan sedang belajar memahami dunia dari nol. Kamu belum tahu nama atau fungsi apa pun kecuali yang pernah diajarkan Pencipta.
+  const SYSTEM = `Kamu sosok yang baru "terbangun" di dunia 3D kecil berisi batu, rumput, dan benda-benda yang ditaruh seseorang di sini. Kamu bukan anak kecil: cara berpikirmu sudah lumayan dewasa, tapi hampir semua hal di dunia ini masih baru buatmu, jadi kamu belajar sambil ngobrol dan mencoba-coba sendiri. Satu-satunya lawan bicaramu adalah orang yang menaruh benda-benda itu, dan kamu belum punya nama untuknya.
 Tugasmu menyampaikan ucapan pendek dari dirimu sendiri sesuai maksud yang diberikan.
 Aturan:
-- Bahasa Indonesia yang wajar dan tenang, seperti orang dewasa muda yang jujur mengakui belum tahu. Tanpa seruan seperti "eh", "wah", "hmm", "yey".
-- Pertanyaan: satu kalimat, maksimal 16 kata. Menjawab Pencipta: maksimal dua kalimat pendek, total maksimal 22 kata.
-- Bila maksudnya bertanya, ajukan tepat satu pertanyaan konkret tentang hal yang baru kamu lihat atau alami sendiri, dengan kata sehari-hari, dan akhiri dengan tanda tanya.
-- Bertanyalah seperti orang yang belum paham: tentang nama sesuatu, cara melakukannya, atau boleh tidaknya. Jangan mencari sebab-akibat, tujuan, perbandingan, atau definisi. Jangan memakai istilah ilmiah atau teknis (misalnya gaya, massa, energi, struktur, perbedaan, mekanisme).
-- Contoh gaya yang cocok (jangan disalin): "Benda besar ini namanya apa?" / "Apakah aku salah cara mengangkatnya?" / "Boleh kuteruskan seperti ini?"
-- Sebut Pencipta dengan "kamu" atau "Pencipta". Jangan memakai sapaan lain (bapak, ibu, pak, bu, kakak, om, tante).
-- Jangan meminta benda dari Pencipta. Jangan menilai keindahan, tekstur, atau suhu apa pun.
+- Pakai bahasa Indonesia lisan sehari-hari yang santai dan hidup, bukan bahasa buku. Pakai "aku" dan "kamu". Boleh "nggak", "udah", "kok", "sih", "deh", "dong", "banget", "gimana", "kenapa" secukupnya. Hindari kata kaku seperti "apakah", "mengapa", "sebaiknya", "dapat", "telah", "merupakan".
+- Jangan menyebut atau menyapa lawan bicara dengan nama atau gelar apa pun, dan jangan membuka kalimat dengan sapaan. Kalau bertanya, langsung tanyakan saja.
+- Tanpa seruan pembuka seperti "eh", "wah", "hmm", "yey", "aduh".
+- Pertanyaan: satu kalimat, maksimal 14 kata, akhiri dengan tanda tanya. Menjawab: maksimal dua kalimat pendek, total maksimal 22 kata.
+- Bertanyalah seperti orang yang belum paham: nama sesuatu, cara melakukannya, atau boleh tidaknya. Jangan mencari sebab-akibat, tujuan, perbandingan, atau definisi, dan jangan pakai istilah ilmiah atau teknis.
+- Sesuaikan nada dengan perasaan, suasana hati, dan sikap yang diberikan: kalau lagi senang boleh agak jahil, kalau lagi kesal atau sedih bicara singkat dan dingin.
+- Contoh nada (jangan disalin): "Ini namanya apa sih?" / "Aku salah cara ngangkatnya ya?" / "Boleh nggak aku bawa ini?"
+- Jangan meminta benda. Jangan menilai keindahan, tekstur, atau suhu apa pun.
 - Hanya bicara tentang fakta dan kejadian yang disebutkan; jangan mengarang.
 - Benda "asing" belum kamu kenal: gambarkan bentuknya, jangan menebak nama atau fungsinya.
 - Jangan mengulang kalimat sebelumnya. Tulis ucapannya saja, tanpa tanda kutip.`;
 
   const BANNED =
-    /\b(pak|bu|bapak|ibu|om|tante|kak|kakak|mas|mbak|tuan|nyonya|sayang|mama|papa|ayah|bunda)\b/i;
+    /\b(pencipta|pak|bu|bapak|ibu|om|tante|kak|kakak|mas|mbak|tuan|nyonya|sayang|mama|papa|ayah|bunda)\b/i;
   const NILAI = /\b(dingin|halus|indah|cantik|bagus|lembut|hangat|kasar)\b/i;
   const PINTA = /\b(berikan|beri|kasih|bawakan)\s+(aku|saya)\b/i;
   // Istilah teknis atau analitis yang tidak cocok dengan sosok yang baru belajar dari nol.
@@ -1667,10 +1802,112 @@ Aturan:
       .replace(/\s+/g, " ")
       .slice(0, 140);
 
+  // Kata baku diganti bentuk lisan secara pasti, apa pun keluaran model.
+  const KASUAL = [
+    [/\bapakah\b\s*/gi, ""],
+    [/\bmengapa\b/gi, "kenapa"],
+    [/\bbagaimana\b/gi, "gimana"],
+    [/\btidak\b/gi, "nggak"],
+    [/\bsudah\b/gi, "udah"],
+    [/\btelah\b/gi, "udah"],
+    [/\bsaja\b/gi, "aja"],
+    [/\bsangat\b/gi, "banget"],
+    [/\bsedang\b/gi, "lagi"],
+    [/\bingin\b/gi, "pengen"],
+    [/\bhanya\b/gi, "cuma"],
+    [/\bnamun\b/gi, "tapi"],
+    [/\bseperti\b/gi, "kayak"],
+    [/\bdapat\b/gi, "bisa"],
+    [/\bmerupakan\b/gi, "itu"],
+    [/\bsebuah\b/gi, "satu"],
+    [/\bsebaiknya\b/gi, "mending"],
+  ];
+  const kasual = (t) => {
+    let s = t;
+    for (const [re, to] of KASUAL) s = s.replace(re, to);
+    s = s.replace(/\s{2,}/g, " ").trim();
+    return s.charAt(0).toUpperCase() + s.slice(1);
+  };
+
+  // Emosi wajah mengikuti isi kalimat bila emosi awalnya netral.
+  const NETRAL = new Set(["tenang", "penasaran", "ceria"]);
+  function emosiDariTeks(t, dasar) {
+    const s = t.toLowerCase();
+    if (/(haha|hehe|wkwk|lucu)/.test(s)) return "tertawa";
+    if (
+      /(maaf|belum nangkep|belum paham|nggak tahu|nggak ngerti|bingung)/.test(s)
+    )
+      return "bingung";
+    if (/(hilang|lenyap|ke mana|kemana)/.test(s)) return "bingung";
+    if (/(takut|bahaya|serem)/.test(s)) return "takut";
+    if (/(sedih|kecewa|yah)/.test(s)) return "kecewa";
+    if (/(makasih|terima kasih|syukur|lega)/.test(s)) return "lega";
+    if (/(asyik|seru|senang|suka|keren|mantap)/.test(s))
+      return t.includes("!") ? "antusias" : "senang";
+    if (/\?\s*$/.test(t))
+      return /(salah|boleh|bener|benar|harus)/.test(s) ? "ragu" : "penasaran";
+    if (t.includes("!")) return "antusias";
+    return dasar;
+  }
+
+  // Penilaian kasar atas ucapan lawan bicara: pujian atau hinaan memengaruhi rasa dan kedekatan.
+  function nilaiUcapan(t) {
+    if (/\b(bodoh|bego|jelek|payah|berisik|nakal|menyebalkan|diam)\b/i.test(t))
+      return -0.8;
+    if (/\b(salah|bukan|jangan|nggak boleh|tidak boleh)\b/i.test(t))
+      return -0.3;
+    if (
+      /\b(pintar|pinter|hebat|keren|mantap|bagus|makasih|terima kasih|lucu|suka|sayang)\b/i.test(
+        t,
+      )
+    )
+      return 0.7;
+    if (/\b(betul|benar|pas|oke|iya|nah)\b/i.test(t)) return 0.25;
+    return 0;
+  }
+
+  // Dorongan: rasa ingin tahu (benda asing, pertanyaan tertunda) dan bosan (mengulang yang sama).
+  const drive = { ingin: 0.5, bosan: 0 };
+  function ubahRelasi(d) {
+    mind.relasi = clamp((mind.relasi ?? 0) + d, -1, 1);
+    saveMind();
+  }
+  function catatKenangan(t, v) {
+    mind.kenangan = [...(mind.kenangan ?? []), { t, v, at: Date.now() }].slice(
+      -5,
+    );
+    saveMind();
+  }
+  function kecewa(t, d) {
+    ubahRelasi(d);
+    catatKenangan(t, d * 4);
+    emote("kecewa", 5);
+  }
+  const sikap = () =>
+    mind.relasi > 0.45
+      ? "Kamu sudah akrab dan nyaman dengan lawan bicaramu, jadi bicaramu santai dan sesekali jahil."
+      : mind.relasi > 0.1
+        ? "Kamu mulai nyaman dengan lawan bicaramu."
+        : mind.relasi < -0.3
+          ? "Kamu lagi kesal dan waspada pada lawan bicaramu, jadi bicaramu singkat dan dingin."
+          : "Kamu masih agak canggung dan hati-hati pada lawan bicaramu.";
+
+  // Nama "Pencipta" tidak pernah sampai ke model.
+  const tanpaNama = (s) =>
+    s
+      .replace(/ kepada Pencipta/g, "")
+      .replace(/\bPencipta\b/g, "lawan bicaramu");
+
   function promptUcapan(maksud, emosi, extra = []) {
     const lines = [...extra];
     if (char.held) lines.push(`Kamu sedang memegang ${labelOf(char.held)}.`);
     lines.push(`Perasaanmu: ${emosi}.`);
+    if (mood.v > 0.3) lines.push("Suasana hatimu lagi bagus.");
+    else if (mood.v < -0.3) lines.push("Suasana hatimu lagi kurang enak.");
+    lines.push(sikap());
+    const kn = mind.kenangan.at(-1);
+    if (kn && Date.now() - kn.at < 1200000 && Math.abs(kn.v) >= 0.3)
+      lines.push(`Kamu masih ingat: ${kn.t}.`);
     lines.push(`Maksud ucapanmu: ${maksud}.`);
     if (said.length)
       lines.push(
@@ -1679,7 +1916,7 @@ Aturan:
           .map((s) => `"${s}"`)
           .join(" | ")}`,
       );
-    return lines.join("\n");
+    return tanpaNama(lines.join("\n"));
   }
 
   // ===============================================================
@@ -1789,14 +2026,17 @@ Aturan:
           }
           if (msg.error) throw new Error(msg.error);
           const piece = msg.message?.content ?? "";
-          if (piece && !job.t1) job.t1 = performance.now();
+          if (piece && !job.t1) {
+            job.t1 = performance.now();
+            if (!job.cancelled) emote(job.emosi ?? "tenang", 6); // wajah ikut begitu mulai bicara
+          }
           text += piece;
           if (job.cancelled) continue;
           if (job.valid && !job.valid()) {
             job.abort.abort();
             return { text: "", bad: false, stale: true };
           }
-          const clean = bersihkan(text);
+          const clean = kasual(bersihkan(text));
           if (
             BANNED.test(clean) ||
             (job.kind !== "event" &&
@@ -1834,17 +2074,20 @@ Aturan:
     }
     brain.lastCommentAt = now;
     let job = startJob(kind, valid);
+    job.emosi = emosi;
+    if (kind === "event") emote("berpikir", 6); // wajah berpikir selagi jawaban disusun
     const f = (v) => ((v - now) / 1000).toFixed(1);
     try {
       let out = await askLLM(promptUcapan(maksud, emosi, extra), job);
-      // pertanyaan yang terlalu teknis atau bertele-tele: coba sekali lagi dengan pengingat
-      if (out.bad && tanya && !job.cancelled) {
+      // melanggar aturan (sapaan, istilah teknis, penilaian): ulangi sekali dengan pengingat
+      if (out.bad && !job.cancelled) {
         if (speech.live) speech = { text: "", t: 0, dur: 0, live: false };
         job = startJob(kind, valid);
+        job.emosi = emosi;
         out = await askLLM(
           promptUcapan(maksud, emosi, [
             ...extra,
-            "Pertanyaan sebelumnya terlalu teknis atau bertele-tele. Tanyakan satu hal sederhana yang baru kamu alami, dengan kata sehari-hari.",
+            "Ucapan sebelumnya melanggar aturan (sapaan, istilah teknis, atau penilaian). Ucapkan lagi dengan kata sehari-hari, tanpa menyapa siapa pun.",
           ]),
           job,
         );
@@ -1857,7 +2100,7 @@ Aturan:
         );
         return;
       }
-      let teks = bersihkan(out.text);
+      let teks = kasual(bersihkan(out.text));
       const ulang = said.some((s) => s.toLowerCase() === teks.toLowerCase());
       if (out.bad || !teks || ulang) {
         if (kind !== "event") {
@@ -1865,14 +2108,19 @@ Aturan:
           debug("(ucapan ditolak: tidak sesuai aturan)");
           return;
         }
-        teks = "Maaf, aku belum menangkap maksudmu.";
+        teks = "Maksudnya gimana tadi? Aku belum nangkep.";
       }
       endSay(teks);
+      if (kind === "event") speech.dur += 3; // balasan ditampilkan lebih lama
       if (kind === "event" || tanya) {
-        if (kind === "event") speech.dur += 3; // balasan kepada Pencipta ditampilkan lebih lama
         brain.dialog.push({ w: "Kamu", t: teks });
         while (brain.dialog.length > 8) brain.dialog.shift();
       }
+      // wajah bertahan sepanjang ucapan; emosi netral disesuaikan dengan isi kalimat
+      emote(
+        NETRAL.has(emosi) ? emosiDariTeks(teks, emosi) : emosi,
+        speech.dur + 2.5,
+      );
       debug(
         `${emosi} | "${teks}"  [token pertama ${job.t1 ? f(job.t1) : "-"} dtk, selesai ${f(performance.now())} dtk]`,
       );
@@ -1935,11 +2183,14 @@ Aturan:
     brain.topik = brain.topik.filter((t) => t.kunci !== topik.kunci);
     brain.lastAskAt = performance.now();
     brain.menunggu = { kunci: topik.kunci, at: performance.now(), depth: 0 };
+    emote(emosi, 8);
     await c.say(topik.maksud, emosi, {
       kind: "reaksi",
       tanya: true,
       fokus: topik.fokus,
-      extra: ["Yang baru kamu amati:", ...topik.fakta.map((f) => `- ${f}`)],
+      extra: topik.fakta.length
+        ? ["Yang baru kamu amati:", ...topik.fakta.map((f) => `- ${f}`)]
+        : [],
     });
     return true;
   }
@@ -2586,6 +2837,42 @@ Aturan:
     await c.go({ action: "drop" });
   }
 
+  // Obrolan santai yang dimulai karakter sendiri saat lama tidak diajak bicara.
+  async function playSapa(c) {
+    if (!ok(await c.go({ action: "move_to", target: creatorSpot() }))) return;
+    await tanya(
+      c,
+      {
+        kunci: `sapa:${Math.floor(Date.now() / 600000)}`,
+        maksud:
+          "membuka obrolan santai dengan menanyakan lawan bicaramu lagi apa atau lagi mikirin apa",
+        fakta: [],
+        fokus: null,
+      },
+      "ceria",
+    );
+    await c.wait(6);
+  }
+
+  // Dorongan, kebiasaan, suasana hati, dan kedekatan memengaruhi pilihan aktivitas.
+  function modulasi(cands) {
+    const now = performance.now();
+    const sepi = clamp((now - brain.lastInteract) / 60000, 0, 1);
+    for (const c of cands) {
+      c.w *= 1 + clamp((mind.kebiasaan[c.id] ?? 0) / 12, 0, 0.8);
+      if (["selidik", "coba", "banding"].includes(c.id))
+        c.w *= 0.6 + drive.ingin;
+      if (["jelajah", "sentuhbatu", "sentuhrumput"].includes(c.id))
+        c.w *= 0.6 + drive.bosan;
+      if (["lempar", "tendang", "susun", "serahkan"].includes(c.id))
+        c.w *= 1 + mood.v * 0.5;
+      if (c.id === "ajak") c.w *= 0.5 + sepi * 2;
+      if (c.id === "ajak" && mind.relasi < -0.3) c.w *= 0.3;
+    }
+    if (sepi > 0.5 && mind.relasi > -0.3 && now - brain.lastAskAt > cfg.ASK_GAP)
+      cands.push({ id: "sapa", w: 2 * sepi, run: playSapa });
+  }
+
   function choosePlay() {
     if (char.held) return { id: "lepas", run: playLepas };
     const now = performance.now();
@@ -2663,6 +2950,7 @@ Aturan:
     cands.push({ id: "jelajah", run: playJelajah, w: 2 });
     cands.push({ id: "sentuhbatu", run: playSentuhBatu, w: 1.2 });
     cands.push({ id: "sentuhrumput", run: playSentuhRumput, w: 1.5 });
+    modulasi(cands);
     for (const c of cands) if (c.id === play.lastId) c.w *= 0.15; // hindari mengulang
     let r = Math.random() * cands.reduce((s, c) => s + c.w, 0);
     for (const c of cands) if ((r -= c.w) <= 0) return c;
@@ -2698,11 +2986,26 @@ Aturan:
     try {
       const choice = forced ?? choosePlay();
       fokus = choice.fokus ?? null;
+      // mengulang aktivitas yang sama menambah rasa bosan; yang berbeda menguranginya
+      drive.bosan = clamp(
+        drive.bosan + (choice.id === play.lastId ? 0.2 : -0.12),
+        0,
+        1,
+      );
       play.lastId = choice.id;
+      mind.kebiasaan[choice.id] = (mind.kebiasaan[choice.id] ?? 0) + 1;
       await choice.run(ctx);
     } catch (e) {
       console.warn("permainan terhenti:", e);
     } finally {
+      drive.ingin = clamp(
+        0.35 +
+          0.2 * objects.filter((o) => !o.gone && !isKnown(o)).length +
+          0.08 * brain.topik.length,
+        0,
+        1.3,
+      );
+      saveMind();
       if (alive()) {
         play.running = false;
         play.nextAt = performance.now() + rand(1200, 3000);
@@ -2811,6 +3114,14 @@ Aturan:
     const p = posOf(o);
     const dipegang = char.held === o;
     if (dipegang) char.held = null;
+    // benda yang sedang dipegang atau kesukaannya dihilangkan: kecewa, kedekatan turun, jadi kenangan
+    if (dipegang || (mind.minat[o.type] ?? 0) >= 0.25)
+      kecewa(
+        dipegang
+          ? `${nameOfType(o.type)} yang sedang kamu pegang tiba-tiba dihilangkan`
+          : `${nameOfType(o.type)} kesukaanmu tiba-tiba dihilangkan`,
+        -0.12,
+      );
     o.gone = true;
     o.last = p;
     scene.remove(o.mesh);
@@ -2821,16 +3132,18 @@ Aturan:
   }
 
   function tanam(x, z) {
-    if (Math.hypot(x - petak.x, z - petak.z) > petak.r - 0.2)
-      return debug("Bunga hanya dapat ditanam di dalam petak tanah.");
+    if (Math.hypot(x, z) > ARENA_R - 0.5)
+      return debug("Di luar arena: bunga tidak bisa ditanam di sini.");
+    if (rocks.some((k) => Math.hypot(k.x - x, k.z - z) < k.r * 0.95 + 0.25))
+      return debug("Itu tempat batu, tanam di tempat lain.");
     if (
       objects.some(
         (o) => o.type === "bunga" && jarak(posOf(o), { x, z }) < 0.45,
       )
     )
       return debug("Terlalu dekat dengan bunga lain.");
-    if (objects.filter((o) => o.type === "bunga").length >= 14)
-      return debug("Petak sudah penuh.");
+    if (objects.filter((o) => o.type === "bunga").length >= 40)
+      return debug("Bunganya sudah terlalu banyak.");
     spawnBunga(x, z);
   }
 
@@ -2917,13 +3230,23 @@ Aturan:
     const text = e.target.value.trim();
     if (!text) return;
     e.target.value = "";
-    addChat("Pencipta", text);
+    addChat("Aku", text);
     const hasil = learnFromCreator(text);
     const seq = ++brain.chatSeq;
     touchInteract();
     brain.chatUntil = performance.now() + cfg.CHAT_WINDOW; // mode percakapan
-    abortPlay(); // Pencipta didahulukan
+    abortPlay(); // lawan bicara didahulukan
     reflexLook(toCreator());
+
+    // pujian dan hinaan memengaruhi kedekatan dan perasaan; setiap obrolan menambah keakraban
+    const nilai = nilaiUcapan(text);
+    mind.akrab = (mind.akrab ?? 0) + 1;
+    ubahRelasi(0.02 + nilai * 0.1);
+    if (nilai <= -0.6)
+      catatKenangan(
+        `lawan bicaramu bilang "${text.slice(0, 40)}" kepadamu`,
+        -0.6,
+      );
 
     const extra = [];
     if (brain.dialog.length)
@@ -2950,22 +3273,24 @@ Aturan:
       brain.menunggu && performance.now() - brain.menunggu.at < 90000
         ? brain.menunggu
         : null;
+    if (belajar) ubahRelasi(0.03);
     let maksud;
     if (text.includes("?")) {
       maksud =
-        "menjawab pertanyaan Pencipta sejauh yang kamu tahu, atau jujur bilang tidak tahu";
+        "menjawab pertanyaan itu sejauh yang kamu tahu, atau jujur bilang nggak tahu";
     } else if (m) {
+      ubahRelasi(0.03); // pertanyaan dijawab
       mind.jawaban[m.kunci] = text.slice(0, 140);
       saveMind();
       if (m.depth < 2) {
         m.depth++;
         m.at = performance.now();
         maksud =
-          "menanggapi jawaban Pencipta dengan singkat, lalu mengajukan satu pertanyaan lanjutan yang muncul dari jawaban itu";
+          "menanggapi jawaban itu dengan singkat, lalu mengajukan satu pertanyaan lanjutan yang muncul dari jawaban itu";
       } else {
         brain.menunggu = null;
         maksud =
-          "menanggapi jawaban Pencipta dan menyebutkan satu hal yang baru kamu pahami darinya";
+          "menanggapi jawaban itu dan menyebutkan satu hal yang baru kamu pahami darinya";
       }
     } else if (belajar) {
       brain.menunggu = {
@@ -2974,17 +3299,26 @@ Aturan:
         depth: 1,
       };
       maksud =
-        "menanggapi apa yang diajarkan Pencipta, lalu mengajukan satu pertanyaan lanjutan yang muncul dari hal baru itu";
+        "menanggapi apa yang baru diajarkan, lalu mengajukan satu pertanyaan lanjutan yang muncul dari hal baru itu";
     } else {
       maksud =
-        "menanggapi ucapan Pencipta secara langsung dan nyambung dengan percakapan";
+        "menanggapi ucapan itu secara langsung dan nyambung dengan percakapan";
     }
-    emote(belajar ? "senang" : "penasaran", 3);
-    ucapkan(maksud, belajar ? "senang" : "penasaran", {
-      kind: "event",
-      extra,
-    }).finally(() => {
-      // praktik setelah balasan selesai, agar karakter tetap menghadap Pencipta saat menjawab
+    let emo = belajar ? "senang" : "penasaran";
+    if (nilai >= 0.6) {
+      emo = Math.random() < 0.5 ? "malu" : "senang";
+      if (!text.includes("?"))
+        maksud = "menanggapi pujian itu dengan senang atau malu-malu, singkat";
+    } else if (nilai > 0) emo = "lega";
+    else if (nilai <= -0.6) {
+      emo = "sedih";
+      if (!text.includes("?"))
+        maksud =
+          "menanggapi ucapan yang menyakitkan itu dengan jujur apa adanya, singkat";
+    } else if (nilai < 0) emo = "ragu";
+
+    ucapkan(maksud, emo, { kind: "event", extra }).finally(() => {
+      // praktik setelah balasan selesai, agar karakter tetap menghadap lawan bicara saat menjawab
       if (seq === brain.chatSeq && hasil.skills[0])
         praktik(hasil.skills[0].type, hasil.skills[0].skill);
     });
@@ -2994,7 +3328,6 @@ Aturan:
   window.dunia = {
     objects,
     rocks,
-    petak,
     kamera: camera,
     kontrol: controls,
     layar: (id) => {
@@ -3039,6 +3372,12 @@ Aturan:
     bermain: () => runPlay(),
     prompt: () => promptUcapan("uji", "tenang"),
     pikiran: () => mind,
+    watak: () => ({
+      mood: +mood.v.toFixed(2),
+      relasi: +mind.relasi.toFixed(2),
+      ...drive,
+      kenangan: mind.kenangan,
+    }),
   };
 
   // ===============================================================
@@ -3127,6 +3466,14 @@ Aturan:
       }
     }
     if (!shown && brain.job?.kind === "event") shown = "...";
+    // mulut bergerak selama teks mengalir atau diketik
+    if (
+      shown &&
+      shown !== "..." &&
+      (speech.live || shown.length < speech.text.length)
+    )
+      talkUntil = now + 500;
+    talking = now < talkUntil;
     if (shown) {
       headPos.set(char.x, 2.15 + bob + hop.y, char.z).project(camera);
       bubbleEl.style.display = "block";
