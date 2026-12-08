@@ -1,6 +1,7 @@
 import * as THREE from "three";
 import { OrbitControls } from "three/examples/jsm/controls/OrbitControls.js";
 import RAPIER from "@dimforge/rapier3d-compat";
+import { buatKarakter, WAJAH } from "./karakter.js";
 
 async function main() {
   // ===============================================================
@@ -239,679 +240,19 @@ async function main() {
   }
 
   // ===============================================================
-  // BAGIAN A2. KARAKTER: tubuh, wajah ekspresif, efek simbol
+  // BAGIAN A2. KARAKTER: model dibangun di karakter.js (berlapis), wajah ekspresif, efek simbol
   // ===============================================================
-  // ===============================================================
-  // BAGIAN A2. KARAKTER: chibi berkerangka sendi (rig), disusun dari tumpukan banyak bagian
-  //   character > root(skala) > hips > { skirt, legL/legR (hip>knee>ankle), spine }
-  //   spine > { torso, armL/armR (sh>el>hd), neck > headG > { kepala, rambut, wajah } }
-  //   Menghadap +Z. Sisi kiri karakter = +X.
-  // ===============================================================
-  const character = new THREE.Group();
-  const root = new THREE.Group();
-  root.scale.setScalar(0.9);
-  character.add(root);
-
-  const SKIN = 0xf8e0d2;
-  const HAIR = 0x2d2e3a;
-  const HAIR_TIP = 0x3d5088;
-  const SHIRT = 0x3b3b42;
-  const INK = 0x1b1a22;
-  const ink = new THREE.MeshBasicMaterial({ color: INK });
-  const flat = (c, o = {}) => new THREE.MeshBasicMaterial({ color: c, ...o });
-  const L1 = 0.32; // panjang paha
-  const L2 = 0.31; // panjang betis
-  const ANKLE = 0.16; // tinggi sendi pergelangan kaki dari tanah
-  const rig = {};
-  const ball = () => new THREE.SphereGeometry(1, 18, 14);
-
-  // satu bagian bergaya toon ber-outline, langsung ditempelkan ke induknya
-  function part(parent, geo, color, o = {}) {
-    const m = makeMesh(geo, color, o.outline ?? 0.035);
-    if (o.pos) m.position.set(...o.pos);
-    if (o.rot) m.rotation.set(...o.rot);
-    if (o.scale) m.scale.set(...o.scale);
-    parent.add(m);
-    return m;
-  }
-  function canvasTex(w, h, draw) {
-    const c = document.createElement("canvas");
-    c.width = w;
-    c.height = h;
-    draw(c.getContext("2d"), w, h);
-    const t = new THREE.CanvasTexture(c);
-    if ("colorSpace" in t) t.colorSpace = THREE.SRGBColorSpace;
-    return t;
-  }
-  function tint(geo, fn) {
-    const p = geo.attributes.position;
-    const col = new Float32Array(p.count * 3);
-    const c = new THREE.Color();
-    for (let i = 0; i < p.count; i++) {
-      fn(c, p.getX(i), p.getY(i), p.getZ(i));
-      col[i * 3] = c.r;
-      col[i * 3 + 1] = c.g;
-      col[i * 3 + 2] = c.b;
-    }
-    geo.setAttribute("color", new THREE.BufferAttribute(col, 3));
-    return geo;
-  }
-  const tipC = new THREE.Color(HAIR_TIP);
-  function hairMesh(geo, outline = 0.03) {
-    const m = new THREE.Mesh(
-      geo,
-      new THREE.MeshToonMaterial({
-        vertexColors: true,
-        side: THREE.DoubleSide,
-      }),
-    );
-    m.castShadow = true;
-    if (outline > 0) {
-      const e = new THREE.Mesh(geo, outlineMat);
-      e.scale.setScalar(1 + outline);
-      m.add(e);
-    }
-    return m;
-  }
-
-  // ---- tekstur: iris, bercak pipi, stiker awan ----
-  const irisTex = canvasTex(128, 128, (g) => {
-    const R = 62;
-    let gr = g.createRadialGradient(64, 78, 6, 64, 64, R);
-    gr.addColorStop(0, "#ffe9a3");
-    gr.addColorStop(0.45, "#f1c24b");
-    gr.addColorStop(0.85, "#d79a18");
-    gr.addColorStop(1, "#8a5a10");
-    g.fillStyle = gr;
-    g.beginPath();
-    g.arc(64, 64, R, 0, Math.PI * 2);
-    g.fill();
-    gr = g.createLinearGradient(0, 4, 0, 74); // bayangan kelopak di bagian atas
-    gr.addColorStop(0, "rgba(70,35,10,0.8)");
-    gr.addColorStop(1, "rgba(70,35,10,0)");
-    g.fillStyle = gr;
-    g.beginPath();
-    g.arc(64, 64, R, 0, Math.PI * 2);
-    g.fill();
-    g.strokeStyle = "#4a2d0a";
-    g.lineWidth = 5;
-    g.beginPath();
-    g.arc(64, 64, R - 2, 0, Math.PI * 2);
-    g.stroke();
-    g.fillStyle = "#1b1a22";
-    g.beginPath();
-    g.ellipse(64, 66, 17, 26, 0, 0, Math.PI * 2);
-    g.fill();
-  });
-  const blushTex = canvasTex(64, 64, (g) => {
-    const gr = g.createRadialGradient(32, 32, 2, 32, 32, 30);
-    gr.addColorStop(0, "rgba(255,120,150,0.95)");
-    gr.addColorStop(1, "rgba(255,120,150,0)");
-    g.fillStyle = gr;
-    g.fillRect(0, 0, 64, 64);
-  });
-  const cloudTex = canvasTex(256, 160, (g) => {
-    g.fillStyle = "#f6f6f8";
-    g.strokeStyle = "#cfd0d8";
-    g.lineWidth = 4;
-    g.beginPath();
-    g.moveTo(52, 118);
-    g.bezierCurveTo(8, 118, 8, 66, 52, 66);
-    g.bezierCurveTo(52, 22, 112, 14, 128, 52);
-    g.bezierCurveTo(146, 20, 214, 30, 202, 80);
-    g.bezierCurveTo(246, 82, 244, 118, 204, 118);
-    g.closePath();
-    g.fill();
-    g.stroke();
-  });
-
-  // ---- sendi utama ----
-  rig.hips = new THREE.Group();
-  root.add(rig.hips);
-  rig.spine = new THREE.Group();
-  rig.spine.position.y = 0.05;
-  rig.hips.add(rig.spine);
-  rig.neck = new THREE.Group();
-  rig.neck.position.y = 0.3;
-  rig.spine.add(rig.neck);
-  const headG = new THREE.Group();
-  headG.position.y = 0.5;
-  rig.neck.add(headG);
-
-  // ---- kepala: elipsoid kulit, pipi, hidung; leher dan choker ----
-  const HEAD = { rx: 0.52, ry: 0.47, rz: 0.49 };
-  part(headG, ball(), SKIN, {
-    scale: [HEAD.rx, HEAD.ry, HEAD.rz],
-    outline: 0.03,
-  });
-  for (const s of [-1, 1])
-    part(headG, ball(), SKIN, {
-      pos: [s * 0.27, -0.2, 0.3],
-      scale: [0.1, 0.09, 0.085],
-      outline: 0,
-    });
-  part(rig.neck, new THREE.CylinderGeometry(0.06, 0.07, 0.12, 14), SKIN, {
-    pos: [0, 0.01, 0],
-    outline: 0.03,
-  });
-  part(rig.neck, new THREE.TorusGeometry(0.073, 0.016, 8, 22), 0x17181d, {
-    pos: [0, 0.02, 0],
-    rot: [Math.PI / 2, 0, 0],
-    scale: [1, 0.9, 1],
-    outline: 0.04,
-  });
-  part(rig.neck, new THREE.TorusGeometry(0.014, 0.004, 6, 12), 0x8b8b96, {
-    pos: [0, 0.015, 0.078],
-    outline: 0,
-  });
-
-  // titik menempel pada permukaan kepala: arah +Z menghadap keluar permukaan
-  function slotAt(x, y, off = 0.005) {
-    const qq = Math.max(0.02, 1 - (x / HEAD.rx) ** 2 - (y / HEAD.ry) ** 2);
-    const z = HEAD.rz * Math.sqrt(qq);
-    const n = new THREE.Vector3(
-      x / HEAD.rx ** 2,
-      y / HEAD.ry ** 2,
-      z / HEAD.rz ** 2,
-    ).normalize();
-    const g = new THREE.Group();
-    g.position.set(x, y, z).addScaledVector(n, off);
-    g.lookAt(g.position.clone().add(n));
-    return g;
-  }
-  {
-    const nose = slotAt(0, -0.19, 0.004);
-    nose.add(
-      new THREE.Mesh(new THREE.CircleGeometry(0.01, 10), flat(0xe5b3a0)),
-    );
-    headG.add(nose);
-  }
-
-  // ---- rambut: topi kepala, bob (lathe) dengan celah di muka, poni, helai samping, ujung, ahoge ----
-  {
-    const cap = new THREE.SphereGeometry(1, 40, 24, 0, Math.PI * 2, 0, 1.25);
-    tint(cap, (c) => c.set(HAIR));
-    const capM = hairMesh(cap, 0.025);
-    capM.scale.set(0.545, 0.505, 0.525);
-    headG.add(capM);
-
-    const pts = [];
-    for (let i = 0; i <= 10; i++) {
-      const th = i * 0.125;
-      pts.push(
-        new THREE.Vector2(0.57 * Math.sin(th) + 0.001, 0.535 * Math.cos(th)),
-      );
-    }
-    for (const [rr, yy] of [
-      [0.558, 0.06],
-      [0.58, -0.08],
-      [0.595, -0.22],
-      [0.585, -0.34],
-      [0.55, -0.43],
-      [0.5, -0.465],
-      [0.46, -0.45],
-      [0.455, -0.38],
-    ])
-      pts.push(new THREE.Vector2(rr, yy));
-    const bobGeo = new THREE.LatheGeometry(pts, 48, 0.95, Math.PI * 2 - 1.9);
-    tint(bobGeo, (c, x, y) =>
-      c.set(HAIR).lerp(tipC, clamp((-0.05 - y) / 0.4, 0, 1)),
-    );
-    headG.add(hairMesh(bobGeo, 0.03));
-
-    // satu helai: menempel pada permukaan, memanjang ke bawah mengikuti bujur kepala
-    const lock = (phi, e, len, w0, w1, o = {}) => {
-      const piv = new THREE.Group();
-      piv.rotation.y = phi;
-      headG.add(piv);
-      const geo = new THREE.CylinderGeometry(w0, w1, len, 7);
-      const from = o.from ?? 0.6;
-      tint(geo, (c, x, y) => {
-        const p = (len / 2 - y) / len;
-        c.set(HAIR).lerp(tipC, clamp((p - from) / (1 - from), 0, 1));
-      });
-      const m = hairMesh(geo, 0.05);
-      m.scale.z = 0.5;
-      m.position.set(0, 0.52 * Math.sin(e), 0.55 * Math.cos(e));
-      m.rotation.set(-e - (o.flare ?? 0.1), 0, o.roll ?? 0);
-      piv.add(m);
-    };
-    const rnd = mulberry32(5);
-    for (let i = 0; i < 11; i++) {
-      // poni lurus: 11 helai dari kiri ke kanan, ujung bawah rata di atas alis
-      const u = i / 10 - 0.5;
-      lock(
-        u * 1.9,
-        0.6 - Math.abs(u) * 0.05,
-        0.27 + rnd() * 0.05 - Math.abs(u) * 0.05,
-        0.06,
-        0.035,
-        {
-          flare: 0.1 + rnd() * 0.06,
-          roll: (rnd() - 0.5) * 0.18,
-          from: 0.9,
-        },
-      );
-    }
-    for (const s of [-1, 1]) {
-      // helai pembingkai wajah, menutup tepi celah bob
-      lock(s * 1.08, 0, 0.55, 0.085, 0.04, { flare: 0.04, from: 0.35 });
-      lock(s * 0.9, 0.15, 0.4, 0.06, 0.03, {
-        flare: 0.06,
-        roll: s * 0.05,
-        from: 0.5,
-      });
-    }
-    // ujung helai di tepi bawah bob bagian belakang dan samping
-    const strandGeo = new THREE.ConeGeometry(0.075, 0.2, 6);
-    tint(strandGeo, (c) => c.set(HAIR_TIP));
-    for (let i = 0; i < 20; i++) {
-      const piv = new THREE.Group();
-      piv.rotation.y = 1.15 + (i / 19) * (Math.PI * 2 - 2.3);
-      headG.add(piv);
-      const m = hairMesh(strandGeo, 0.06);
-      m.scale.z = 0.8;
-      m.position.set(0, -0.46, 0.52);
-      m.rotation.x = Math.PI + 0.12;
-      piv.add(m);
-    }
-    // ahoge
-    rig.ahoge = new THREE.Group();
-    rig.ahoge.position.set(0.02, 0.5, 0.04);
-    headG.add(rig.ahoge);
-    const curve = new THREE.CatmullRomCurve3([
-      new THREE.Vector3(0, 0, 0),
-      new THREE.Vector3(0.01, 0.1, 0),
-      new THREE.Vector3(-0.02, 0.18, 0),
-      new THREE.Vector3(-0.08, 0.2, 0),
-      new THREE.Vector3(-0.11, 0.15, 0),
-      new THREE.Vector3(-0.08, 0.1, 0),
-    ]);
-    const ah = new THREE.Mesh(
-      new THREE.TubeGeometry(curve, 24, 0.014, 6),
-      toon(HAIR),
-    );
-    ah.castShadow = true;
-    rig.ahoge.add(ah);
-  }
-
-  // ---- wajah: mata berlapis, alis, pipi merona, mulut ----
-  const eyeRig = [];
-  const browRig = [];
-  const blushes = [];
-  for (const side of [-1, 1]) {
-    const slot = slotAt(side * 0.2, -0.09, 0.006);
-    headG.add(slot);
-    const eyeG = new THREE.Group(); // asal di tepi atas mata: kelopak menutup dari atas
-    slot.add(eyeG);
-    const content = new THREE.Group();
-    content.scale.set(0.92, 1.15, 1);
-    content.position.y = -0.132;
-    eyeG.add(content);
-    content.add(
-      new THREE.Mesh(new THREE.CircleGeometry(0.115, 28), flat(0xfffaf2)),
-    ); // sklera
-    const irisG = new THREE.Group();
-    irisG.position.z = 0.0015;
-    content.add(irisG);
-    irisG.add(
-      new THREE.Mesh(
-        new THREE.CircleGeometry(0.1, 28),
-        new THREE.MeshBasicMaterial({
-          map: irisTex,
-          transparent: true,
-          toneMapped: false,
-        }),
-      ),
-    );
-    const hl = (r, x, y) => {
-      const m = new THREE.Mesh(new THREE.CircleGeometry(r, 14), flat(0xffffff));
-      m.position.set(x, y, 0.003);
-      content.add(m);
-    };
-    hl(0.027, -0.03, 0.045);
-    hl(0.013, 0.038, -0.045);
-    const lid = new THREE.Mesh(
-      new THREE.RingGeometry(
-        0.104,
-        0.13,
-        30,
-        1,
-        0.06 * Math.PI,
-        0.88 * Math.PI,
-      ),
-      ink,
-    );
-    lid.position.z = 0.0045;
-    content.add(lid);
-    const red = new THREE.Mesh(
-      new THREE.RingGeometry(
-        0.094,
-        0.106,
-        20,
-        1,
-        0.45 * Math.PI,
-        0.4 * Math.PI,
-      ),
-      flat(0x9c3a22),
-    );
-    red.position.z = 0.004;
-    content.add(red);
-    const wing = new THREE.Mesh(new THREE.ConeGeometry(0.014, 0.075, 4), ink);
-    wing.position.set(side * 0.12, 0.045, 0.0045);
-    wing.rotation.z = -side * (Math.PI / 2 - 0.35);
-    content.add(wing);
-    const arc = new THREE.Mesh(
-      new THREE.TorusGeometry(0.085, 0.016, 6, 18, Math.PI),
-      ink,
-    ); // mata tertawa
-    arc.position.set(0, -0.03, 0.002);
-    arc.visible = false;
-    slot.add(arc);
-    eyeRig.push({ eyeG, irisG, arc });
-
-    const bslot = slotAt(side * 0.2, 0.125, 0.006);
-    headG.add(bslot);
-    const bw = new THREE.Group();
-    bslot.add(bw);
-    const bm = new THREE.Mesh(
-      new THREE.CapsuleGeometry(0.009, 0.1, 3, 8),
-      flat(0x34364a),
-    );
-    bm.rotation.z = Math.PI / 2;
-    bw.add(bm);
-    browRig.push(bw);
-
-    const bs = slotAt(side * 0.31, -0.2, 0.004);
-    headG.add(bs);
-    const bl = new THREE.Mesh(
-      new THREE.CircleGeometry(0.075, 20),
-      new THREE.MeshBasicMaterial({
-        map: blushTex,
-        transparent: true,
-        opacity: 0,
-        depthWrite: false,
-      }),
-    );
-    bl.scale.set(1.3, 0.8, 1);
-    bs.add(bl);
-    blushes.push(bl);
-  }
-  const mslot = slotAt(0, -0.265, 0.005);
-  headG.add(mslot);
-  const mouths = {};
-  const mk = (name, ...meshes) => {
-    const g = new THREE.Group();
-    g.visible = false;
-    for (const m of meshes) g.add(m);
-    mslot.add(g);
-    mouths[name] = g;
-  };
-  const arcM = (r, rot, x = 0, y = 0) => {
-    const m = new THREE.Mesh(
-      new THREE.TorusGeometry(r, 0.0085, 5, 14, Math.PI),
-      ink,
-    );
-    m.rotation.z = rot;
-    m.position.set(x, y, 0);
-    return m;
-  };
-  const disc = (
-    r,
-    sx,
-    sy,
-    x = 0,
-    y = 0,
-    mat = ink,
-    a = 0,
-    len = Math.PI * 2,
-  ) => {
-    const m = new THREE.Mesh(new THREE.CircleGeometry(r, 16, a, len), mat);
-    m.scale.set(sx, sy, 1);
-    m.position.set(x, y, 0.001);
-    return m;
-  };
-  const pink = flat(0xf08aa0);
-  mk("soft", arcM(0.034, Math.PI, 0, 0.02));
-  mk("smile", arcM(0.034, Math.PI, 0, 0.02));
-  mk("flat", disc(0.035, 1, 0.14));
-  mk("frown", arcM(0.034, 0, 0, -0.012));
-  mk("smirk", arcM(0.034, Math.PI + 0.35, 0.012, 0.02));
-  mk("kecil", disc(0.016, 1, 1));
-  mk("open", disc(0.034, 1, 1.25), disc(0.02, 1, 0.55, 0, -0.014, pink));
-  mk(
-    "grin",
-    disc(0.06, 1, 0.9, 0, 0.02, ink, Math.PI, Math.PI),
-    disc(0.03, 1, 0.5, 0, -0.012, pink, Math.PI, Math.PI),
-  );
-  mk(
-    "tawa",
-    disc(0.075, 1, 1, 0, 0.025, ink, Math.PI, Math.PI),
-    disc(0.035, 1, 0.55, 0, -0.02, pink, Math.PI, Math.PI),
-  );
-
-  // ---- badan atas: kaos pendek abu-abu, bahu, kerah, stiker awan ----
-  part(rig.spine, new THREE.CylinderGeometry(0.15, 0.205, 0.3, 28), SHIRT, {
-    pos: [0, 0.15, 0],
-    scale: [1, 1, 0.78],
-    outline: 0.03,
-  });
-  part(rig.spine, ball(), SHIRT, {
-    pos: [0, 0.285, 0],
-    scale: [0.185, 0.075, 0.14],
-    outline: 0.03,
-  });
-  part(rig.spine, new THREE.TorusGeometry(0.205, 0.011, 6, 28), 0x45454d, {
-    pos: [0, 0.008, 0],
-    rot: [Math.PI / 2, 0, 0],
-    scale: [1, 0.78, 1],
-    outline: 0,
-  });
-  part(rig.spine, new THREE.TorusGeometry(0.088, 0.013, 8, 20), 0x4a4a52, {
-    pos: [0, 0.3, 0],
-    rot: [Math.PI / 2, 0, 0],
-    scale: [1, 0.85, 1],
-    outline: 0,
-  });
-  {
-    const cloud = new THREE.Mesh(
-      new THREE.CylinderGeometry(0.173, 0.193, 0.12, 20, 1, true, -0.55, 1.1),
-      new THREE.MeshToonMaterial({
-        map: cloudTex,
-        transparent: true,
-        depthWrite: false,
-        polygonOffset: true,
-        polygonOffsetFactor: -2,
-      }),
-    );
-    cloud.position.set(0, 0.14, 0);
-    cloud.scale.z = 0.78;
-    rig.spine.add(cloud);
-  }
-
-  // ---- lengan: lengan atas, lengan baju, siku, lengan bawah, gelang, telapak, tiga jari, jempol ----
-  function buildArm(side) {
-    const sh = new THREE.Group();
-    sh.position.set(side * 0.2, 0.27, 0);
-    rig.spine.add(sh);
-    part(sh, new THREE.CylinderGeometry(0.047, 0.042, 0.17, 12), SKIN, {
-      pos: [0, -0.085, 0],
-      outline: 0.04,
-    });
-    part(sh, new THREE.CylinderGeometry(0.068, 0.086, 0.13, 16), SHIRT, {
-      pos: [0, -0.05, 0],
-      outline: 0.03,
-    });
-    part(sh, ball(), SHIRT, { scale: [0.075, 0.07, 0.07], outline: 0.03 });
-    part(sh, new THREE.TorusGeometry(0.086, 0.008, 6, 18), 0x45454d, {
-      pos: [0, -0.115, 0],
-      rot: [Math.PI / 2, 0, 0],
-      outline: 0,
-    });
-    const el = new THREE.Group();
-    el.position.y = -0.17;
-    sh.add(el);
-    part(el, ball(), SKIN, { scale: [0.043, 0.043, 0.043], outline: 0 });
-    part(el, new THREE.CylinderGeometry(0.041, 0.035, 0.15, 12), SKIN, {
-      pos: [0, -0.075, 0],
-      outline: 0.04,
-    });
-    part(el, new THREE.CylinderGeometry(0.047, 0.047, 0.04, 14), 0x17181d, {
-      pos: [0, -0.125, 0],
-      outline: 0.04,
-    });
-    const hd = new THREE.Group();
-    hd.position.y = -0.15;
-    el.add(hd);
-    part(hd, ball(), SKIN, {
-      pos: [0, -0.04, 0],
-      scale: [0.042, 0.05, 0.03],
-      outline: 0.04,
-    });
-    for (const x of [-0.02, 0, 0.02])
-      part(hd, new THREE.CapsuleGeometry(0.011, 0.03, 3, 6), SKIN, {
-        pos: [x, -0.088, 0.002],
-        outline: 0,
-      });
-    part(hd, new THREE.CapsuleGeometry(0.012, 0.03, 3, 6), SKIN, {
-      pos: [-side * 0.03, -0.05, 0.022],
-      rot: [0.5, 0, side * 0.5],
-      outline: 0,
-    });
-    return { sh, el, hd };
-  }
-
-  // ---- kaki: paha, lutut, betis, kaus kaki longgar bertumpuk, sepatu berlapis ----
-  function buildLeg(side) {
-    const hip = new THREE.Group();
-    hip.position.set(side * 0.095, 0, 0);
-    rig.hips.add(hip);
-    part(hip, new THREE.CylinderGeometry(0.077, 0.063, L1, 14), SKIN, {
-      pos: [0, -L1 / 2, 0],
-      outline: 0.035,
-    });
-    const knee = new THREE.Group();
-    knee.position.y = -L1;
-    hip.add(knee);
-    part(knee, ball(), SKIN, { scale: [0.064, 0.064, 0.064], outline: 0 });
-    part(knee, new THREE.CylinderGeometry(0.062, 0.05, L2, 14), SKIN, {
-      pos: [0, -L2 / 2, 0],
-      outline: 0.035,
-    });
-    const ankle = new THREE.Group();
-    ankle.position.y = -L2;
-    knee.add(ankle);
-    const W = 0xf5f5f8;
-    part(ankle, new THREE.CylinderGeometry(0.078, 0.086, 0.11, 16), W, {
-      pos: [0, 0.055, 0],
-      outline: 0.03,
-    });
-    part(ankle, new THREE.CylinderGeometry(0.092, 0.08, 0.1, 16), W, {
-      pos: [0, 0.15, 0],
-      outline: 0.03,
-    });
-    part(ankle, new THREE.CylinderGeometry(0.084, 0.092, 0.08, 16), W, {
-      pos: [0, 0.23, 0],
-      outline: 0.03,
-    });
-    for (const y of [0.1, 0.2, 0.275])
-      part(ankle, new THREE.TorusGeometry(0.088, 0.014, 6, 20), 0xe9e9ee, {
-        pos: [0, y, 0],
-        rot: [Math.PI / 2, 0, 0],
-        outline: 0,
-      });
-    const B = 0x1b1b20;
-    part(ankle, ball(), 0x2b2b32, {
-      pos: [0, -0.125, 0.05],
-      scale: [0.1, 0.038, 0.19],
-      outline: 0.04,
-    }); // sol
-    part(ankle, ball(), B, {
-      pos: [0, -0.075, 0.04],
-      scale: [0.092, 0.07, 0.165],
-      outline: 0.04,
-    }); // badan sepatu
-    part(ankle, ball(), B, {
-      pos: [0, -0.09, 0.135],
-      scale: [0.088, 0.062, 0.095],
-      outline: 0.03,
-    }); // ujung
-    part(ankle, ball(), B, {
-      pos: [0, -0.07, -0.04],
-      scale: [0.085, 0.075, 0.075],
-      outline: 0.03,
-    }); // tumit
-    part(ankle, new THREE.CylinderGeometry(0.072, 0.075, 0.05, 14), B, {
-      pos: [0, -0.03, 0],
-      outline: 0.03,
-    }); // kerah
-    part(
-      ankle,
-      new THREE.TorusGeometry(0.092, 0.011, 6, 18, Math.PI),
-      0xdcdce2,
-      { pos: [0, -0.085, 0.07], outline: 0 },
-    ); // tali
-    part(ankle, new THREE.BoxGeometry(0.028, 0.02, 0.012), 0xc8c8d0, {
-      pos: [0, 0.01, 0.075],
-      outline: 0,
-    }); // gesper
-    return { hip, knee, ankle };
-  }
-
-  // ---- rok: lapisan dalam, lapisan luar berlipit, ikat pinggang, celana dalam gelap ----
-  function pleatedGeo(rTop, rBot, h, pleats, depth) {
-    const g = new THREE.CylinderGeometry(rTop, rBot, h, pleats * 4, 5, true);
-    const p = g.attributes.position;
-    for (let i = 0; i < p.count; i++) {
-      const x = p.getX(i);
-      const y = p.getY(i);
-      const z = p.getZ(i);
-      const k = 1 + depth * (0.5 - y / h) * Math.cos(Math.atan2(x, z) * pleats);
-      p.setXYZ(i, x * k, y, z * k);
-    }
-    g.computeVertexNormals();
-    return g;
-  }
-  part(rig.hips, ball(), 0x1d1d22, {
-    pos: [0, -0.02, 0],
-    scale: [0.18, 0.1, 0.14],
-    outline: 0.03,
-  });
-  rig.skirt = new THREE.Group();
-  rig.skirt.position.y = 0.07;
-  rig.hips.add(rig.skirt);
-  {
-    const mat = (c) =>
-      new THREE.MeshToonMaterial({ color: c, side: THREE.DoubleSide });
-    const lining = new THREE.Mesh(
-      pleatedGeo(0.185, 0.335, 0.29, 14, 0.04),
-      mat(0x2c2c33),
-    );
-    lining.position.y = -0.135;
-    rig.skirt.add(lining);
-    const outer = new THREE.Mesh(
-      pleatedGeo(0.19, 0.36, 0.3, 14, 0.075),
-      mat(0x1c1c21),
-    );
-    outer.position.y = -0.13;
-    outer.castShadow = true;
-    outer.receiveShadow = true;
-    const edge = new THREE.Mesh(outer.geometry, outlineMat);
-    edge.scale.setScalar(1.025);
-    outer.add(edge);
-    rig.skirt.add(outer);
-    part(
-      rig.skirt,
-      new THREE.CylinderGeometry(0.2, 0.205, 0.04, 28),
-      0x17181d,
-      { pos: [0, 0.015, 0], outline: 0.03 },
-    );
-  }
-
-  rig.legL = buildLeg(1);
-  rig.legR = buildLeg(-1);
-  rig.armL = buildArm(1);
-  rig.armR = buildArm(-1);
+  const {
+    character,
+    headG,
+    hands,
+    eyes,
+    arcEyes,
+    brows,
+    blushes,
+    mouths,
+    goyangRambut,
+  } = buatKarakter();
   scene.add(character);
 
   // ---- Ekspresi: tiap emosi = satu set angka target ----
@@ -928,7 +269,7 @@ async function main() {
     shake: 0, // gemetar
     gx: 0, // arah pandang: -1 kiri .. 1 kanan
     gy: 0, // -1 bawah .. 1 atas
-    mouth: "soft",
+    mouth: "none", // wajah diam tanpa mulut, sesuai desain referensi
     arc: false,
   };
   const E = (o) => ({ ...BASE, ...o });
@@ -1256,20 +597,23 @@ async function main() {
     const idle = now > exprUntil ? 1 : 0.35;
     const gx = faceCur.gx + Math.sin(now / 1700) * 0.35 * idle;
     const gy = faceCur.gy + Math.sin(now / 2300 + 1) * 0.2 * idle;
-    const lidK = clamp(faceCur.lid, 0.05, 1) * bl;
 
     for (let i = 0; i < 2; i++) {
-      const e = eyeRig[i];
-      e.eyeG.visible = !faceTgt.arc;
-      e.arc.visible = faceTgt.arc;
-      e.eyeG.scale.set(faceCur.eye, faceCur.eye * lidK, 1);
-      e.eyeG.position.y = 0.132 * faceCur.eye;
-      e.irisG.position.set(gx * 0.012, gy * 0.012, 0.0015);
-      browRig[i].position.y = faceCur.browY;
-      blushes[i].material.opacity = clamp(faceCur.blush, 0, 1) * 0.65;
+      const s = i === 0 ? -1 : 1;
+      eyes[i].visible = !faceTgt.arc;
+      arcEyes[i].visible = faceTgt.arc;
+      eyes[i].scale.set(
+        faceCur.eye,
+        faceCur.eye * faceCur.lid * bl,
+        faceCur.eye,
+      );
+      eyes[i].position.x = s * WAJAH.eyeX + gx * 0.028;
+      eyes[i].position.y = WAJAH.eyeY + gy * 0.024;
+      brows[i].position.y = WAJAH.browY + faceCur.browY;
+      blushes[i].material.opacity = 0.28 + clamp(faceCur.blush, 0, 1) * 0.6;
     }
-    browRig[0].rotation.z = -faceCur.bl; // marah = ujung dalam turun
-    browRig[1].rotation.z = faceCur.br;
+    brows[0].rotation.z = -faceCur.bl; // kiri: marah = ujung dalam turun
+    brows[1].rotation.z = faceCur.br;
 
     // bicara: mulut membuka dan menutup
     let m = faceTgt.mouth;
@@ -1287,6 +631,17 @@ async function main() {
     headG.rotation.x = faceCur.nod + (talking ? Math.sin(now / 150) * 0.03 : 0);
     headG.rotation.y = Math.sin(now / 2600) * 0.07 * idle + gx * 0.05;
 
+    // tangan terangkat saat membawa benda
+    for (let i = 0; i < 2; i++) {
+      const s = i === 0 ? -1 : 1;
+      const tx = holding ? s * 0.33 : s * 0.47;
+      const ty = holding ? 0.82 : 0.5;
+      const tz = holding ? 0.55 : 0.04;
+      hands[i].position.x += (tx - hands[i].position.x) * k;
+      hands[i].position.y += (ty - hands[i].position.y) * k;
+      hands[i].position.z += (tz - hands[i].position.z) * k;
+    }
+
     if (hop.y > 0 || hop.v !== 0) {
       hop.v -= 14 * dt;
       hop.y += hop.v * dt;
@@ -1295,133 +650,6 @@ async function main() {
         hop.v = 0;
       }
     }
-  }
-
-  // ---- gerak tubuh: kaki, pinggul, lengan, pose, gestur ----
-  const lerp = (a, b, t) => a + (b - a) * t;
-  const ext = (a, k) => L1 * Math.cos(a) + L2 * Math.cos(a + k);
-  const rigS = { walk: 0, hold: 0, talk: 0, gest: 0, last: null };
-  // gestur lengan menurut emosi: sh = bahu, el = siku, z = lengan membuka keluar; [kiri, kanan]
-  const GEST = {
-    senang: { sh: [-0.2, -0.2], el: [-0.6, -0.6], z: [0.5, -0.5], f: 0.12 },
-    antusias: { sh: [-0.3, -0.3], el: [-0.9, -0.9], z: [0.7, -0.7], f: 0.25 },
-    tertawa: { sh: [-0.25, -0.25], el: [-0.8, -0.8], z: [0.6, -0.6], f: 0.2 },
-    bangga: { sh: [-0.1, -0.1], el: [-0.5, -0.5], z: [0.45, -0.45], f: 0 },
-    kaget: { sh: [-0.5, -0.5], el: [-0.8, -0.8], z: [0.6, -0.6], f: 0 },
-    takut: { sh: [-0.7, -0.7], el: [-1.6, -1.6], z: [-0.3, 0.3], f: 0.05 },
-    malu: { sh: [-0.7, -0.7], el: [-1.5, -1.5], z: [-0.45, 0.45], f: 0 },
-    berpikir: { sh: [0, -0.95], el: [-0.1, -2.1], z: [0.07, -0.15], f: 0 },
-    marah: { sh: [0.15, 0.15], el: [-0.2, -0.2], z: [0.3, -0.3], f: 0 },
-    sedih: { sh: [0.1, 0.1], el: [-0.05, -0.05], z: [0.03, -0.03], f: 0 },
-  };
-
-  function updateRig(dt, now) {
-    const sm = (cur, tgt, sp) => cur + (tgt - cur) * (1 - Math.exp(-dt * sp));
-    pose.c = sm(pose.c, pose.crouch, 9);
-    pose.r = sm(pose.r, pose.reach || now < pose.reachUntil ? 1 : 0, 12);
-    rigS.walk = sm(rigS.walk, char.moving ? 1 : 0, 10);
-    rigS.hold = sm(rigS.hold, char.held ? 1 : 0, 9);
-    rigS.talk = sm(rigS.talk, talking ? 1 : 0, 8);
-    const g0 = GEST[exprName];
-    if (g0) rigS.last = g0;
-    rigS.gest = sm(rigS.gest, g0 ? 1 : 0, 6);
-    const w = rigS.walk;
-    const hd = rigS.hold;
-    const c = pose.c;
-    const r = pose.r;
-    const s = Math.sin(walkT);
-    const cp = Math.cos(walkT);
-
-    // ---- kaki: ayun saat berjalan, tekuk saat berjongkok, tendangan kaki kanan ----
-    let aL = -s * 0.55 * w;
-    let aR = s * 0.55 * w;
-    let kL = 0.06 + 0.75 * Math.max(0, cp) * w;
-    let kR = 0.06 + 0.75 * Math.max(0, -cp) * w;
-    aL = lerp(aL, -1.2, c);
-    aR = lerp(aR, -1.2, c);
-    kL = lerp(kL, 2.2, c);
-    kR = lerp(kR, 2.2, c);
-    const kt = (now - pose.kickAt) / 380;
-    if (kt >= 0 && kt < 1) {
-      const q = Math.sin(kt * Math.PI);
-      aR = -1.25 * q;
-      kR = 0.15 + 0.5 * q;
-    }
-    for (const [L, a, kk] of [
-      [rig.legL, aL, kL],
-      [rig.legR, aR, kR],
-    ]) {
-      L.hip.rotation.x = a;
-      L.knee.rotation.x = kk;
-      L.ankle.rotation.x = -(a + kk); // telapak kaki tetap datar
-    }
-    // tinggi pinggul mengikuti kaki yang paling terjulur, sehingga kaki menapak tanah
-    rig.hips.position.y = ANKLE + Math.max(ext(aL, kL), ext(aR, kR));
-
-    // ---- badan ----
-    rig.hips.rotation.y = s * 0.12 * w;
-    rig.hips.rotation.z = Math.sin(now / 1900) * 0.012 * (1 - w) + s * 0.03 * w;
-    rig.spine.rotation.y = -s * 0.1 * w;
-    rig.spine.rotation.x = 0.07 * w + 0.45 * c + Math.sin(now / 700) * 0.012;
-    rig.spine.scale.y = 1 + Math.sin(now / 650) * 0.01;
-    rig.skirt.rotation.z = (aR - aL) * 0.035;
-    rig.skirt.scale.set(
-      1 + 0.04 * w * Math.abs(s),
-      1,
-      1 + 0.04 * w * Math.abs(s),
-    );
-
-    // ---- lengan: ayunan, gestur emosi, gestur bicara, membawa benda, menjangkau, melempar ----
-    let shL = s * 0.5 * w;
-    let shR = -s * 0.5 * w;
-    let elL = -0.1 - 0.35 * w;
-    let elR = elL;
-    let zL = 0.07;
-    let zR = -0.07;
-    const gw = rigS.gest * (1 - w) * (1 - hd) * (1 - r);
-    if (gw > 0.01 && rigS.last) {
-      const G = rigS.last;
-      const fl = Math.sin(now / 110) * G.f;
-      shL = lerp(shL, G.sh[0], gw);
-      shR = lerp(shR, G.sh[1], gw);
-      elL = lerp(elL, G.el[0], gw);
-      elR = lerp(elR, G.el[1], gw);
-      zL = lerp(zL, G.z[0] + fl, gw);
-      zR = lerp(zR, G.z[1] - fl, gw);
-    }
-    const tk = rigS.talk * (1 - hd) * (1 - r) * (1 - 0.7 * w);
-    if (tk > 0.01) {
-      shL = lerp(shL, -0.55 - Math.sin(now / 300) * 0.1, tk);
-      elL = lerp(elL, -0.9 + Math.sin(now / 210) * 0.35, tk);
-      zL = lerp(zL, -0.05, tk);
-    }
-    shL = lerp(shL, -0.95, hd);
-    shR = lerp(shR, -0.95, hd);
-    elL = lerp(elL, -0.85, hd);
-    elR = lerp(elR, -0.85, hd);
-    zL = lerp(zL, -0.1, hd);
-    zR = lerp(zR, 0.1, hd);
-    shL = lerp(shL, -1.0 + 0.25 * c, r);
-    elL = lerp(elL, -0.2, r);
-    zL = lerp(zL, 0, r);
-    shR = lerp(shR, -0.35, c);
-    const tt = (now - pose.throwAt) / 450;
-    if (tt >= 0 && tt < 1) {
-      const th = Math.sin(tt * Math.PI);
-      shL = -2.1 * th;
-      shR = -2.1 * th;
-      elL = -0.3 * th;
-      elR = -0.3 * th;
-    }
-    rig.armL.sh.rotation.set(shL, 0, zL);
-    rig.armL.el.rotation.x = elL;
-    rig.armR.sh.rotation.set(shR, 0, zR);
-    rig.armR.el.rotation.x = elR;
-
-    // ---- kepala menghadap ke depan walau badan membungkuk; ahoge bergoyang ----
-    headG.rotation.x -= 0.6 * rig.spine.rotation.x;
-    rig.ahoge.rotation.z =
-      Math.sin(now / 420) * 0.12 + w * Math.sin(walkT * 2) * 0.15;
   }
 
   // ---- Karakter: keadaan dan benda kinematik ----
@@ -1481,15 +709,7 @@ async function main() {
     },
   };
 
-  const pose = {
-    crouch: 0,
-    reach: 0,
-    reachUntil: 0,
-    c: 0,
-    r: 0,
-    kickAt: -1e9,
-    throwAt: -1e9,
-  };
+  const pose = { crouch: 0, reach: 0, reachUntil: 0, c: 0, r: 0 };
   const objects = [];
   const counters = { bola: 0, kubus: 0, kotakpos: 0, bunga: 0 };
   const findObject = (id) => objects.find((o) => o.id === id);
@@ -1981,7 +1201,6 @@ async function main() {
     return () => {
       if (!char.held)
         return { ok: false, reason: "tidak sedang memegang apa pun" };
-      pose.throwAt = performance.now();
       release({
         x: Math.sin(char.yaw) * 4.5,
         y: 3.5,
@@ -2047,7 +1266,7 @@ async function main() {
       if (turnToward(Math.atan2(ux, uz), TURN * dt) > 0.12) return null;
       const p = power ?? info.power;
       o.body.setLinvel({ x: ux * p, y: p >= 2 ? 0.8 : 0.3, z: uz * p }, true);
-      if (p >= 2) pose.kickAt = performance.now();
+      if (p >= 2) hop.v = 2.4;
       else pose.reachUntil = performance.now() + 500; // sodokan pelan: tangan terulur
       return { ok: true };
     };
@@ -2448,28 +1667,30 @@ async function main() {
   // Karakter tidak berkomentar spontan; ia hanya bertanya (berdasarkan pengamatannya)
   // atau menjawab Pencipta.
   // ===============================================================
-  const SYSTEM = `Kamu sosok yang baru "terbangun" di dunia 3D kecil berisi batu, rumput, dan benda-benda yang ditaruh seseorang di sini. Kamu bukan anak kecil: cara berpikirmu sudah lumayan dewasa, tapi hampir semua hal di dunia ini masih baru buatmu, jadi kamu belajar sambil ngobrol dan mencoba-coba sendiri. Satu-satunya lawan bicaramu adalah orang yang menaruh benda-benda itu, dan kamu belum punya nama untuknya.
-Tugasmu menyampaikan ucapan pendek dari dirimu sendiri sesuai maksud yang diberikan.
-Aturan:
-- Pakai bahasa Indonesia lisan sehari-hari yang santai dan hidup, bukan bahasa buku. Pakai "aku" dan "kamu". Boleh "nggak", "udah", "kok", "sih", "deh", "dong", "banget", "gimana", "kenapa" secukupnya. Hindari kata kaku seperti "apakah", "mengapa", "sebaiknya", "dapat", "telah", "merupakan".
-- Jangan menyebut atau menyapa lawan bicara dengan nama atau gelar apa pun, dan jangan membuka kalimat dengan sapaan. Kalau bertanya, langsung tanyakan saja.
+  const SYSTEM = `Kamu memerankan sosok yang baru "terbangun" di dunia 3D kecil berisi batu, rumput, bunga, dan benda-benda yang ditaruh seseorang di sini. Sosok itu bukan anak kecil: cara berpikirnya lumayan dewasa, tapi hampir semua hal di dunia ini masih baru, jadi ia belajar sambil ngobrol dan mencoba-coba sendiri.
+Sudut pandang: fakta dan maksud ditulis dari sisi sosok itu. "Aku" di dalamnya adalah sosok itu sendiri (yaitu kamu), dan "lawan bicara" adalah orang yang diajak bicara. Semua tindakan dalam fakta dilakukan oleh "aku", bukan oleh lawan bicara.
+Tugasmu menuliskan satu ucapan pendek dari sosok itu sesuai maksud.
+Aturan ucapan:
+- Dalam ucapan, "aku" untuk diri sendiri dan "kamu" untuk lawan bicara. Jangan menanyakan tindakan "aku" seolah-olah dilakukan lawan bicara.
+- Bahasa Indonesia lisan sehari-hari yang santai, bukan bahasa buku. Boleh "nggak", "udah", "kok", "sih", "deh", "dong", "banget", "gimana", "kenapa", tapi paling banyak satu partikel per kalimat. Hindari "apakah", "mengapa", "sebaiknya", "dapat", "telah", "merupakan".
+- Jangan menyapa atau menyebut lawan bicara dengan nama atau gelar apa pun (termasuk dek, kak, bang, pak, bu, bro), dan jangan membuka kalimat dengan sapaan. Langsung saja.
 - Tanpa seruan pembuka seperti "eh", "wah", "hmm", "yey", "aduh".
 - Pertanyaan: satu kalimat, maksimal 14 kata, akhiri dengan tanda tanya. Menjawab: maksimal dua kalimat pendek, total maksimal 22 kata.
-- Bertanyalah seperti orang yang belum paham: nama sesuatu, cara melakukannya, atau boleh tidaknya. Jangan mencari sebab-akibat, tujuan, perbandingan, atau definisi, dan jangan pakai istilah ilmiah atau teknis.
-- Sesuaikan nada dengan perasaan, suasana hati, dan sikap yang diberikan: kalau lagi senang boleh agak jahil, kalau lagi kesal atau sedih bicara singkat dan dingin.
+- Bertanyalah seperti orang yang belum paham, hanya tentang: nama sesuatu, cara melakukan sesuatu, atau boleh tidaknya. Jangan menanyakan bagaimana atau kenapa sesuatu bisa terjadi, jangan membandingkan, jangan memakai istilah ilmiah atau teknis.
 - Contoh nada (jangan disalin): "Ini namanya apa sih?" / "Aku salah cara ngangkatnya ya?" / "Boleh nggak aku bawa ini?"
 - Jangan meminta benda. Jangan menilai keindahan, tekstur, atau suhu apa pun.
-- Hanya bicara tentang fakta dan kejadian yang disebutkan; jangan mengarang.
-- Benda "asing" belum kamu kenal: gambarkan bentuknya, jangan menebak nama atau fungsinya.
+- Hanya bicara tentang fakta dan kejadian yang disebutkan; jangan mengarang kejadian atau kemampuan.
+- Benda "asing" belum dikenal: gambarkan bentuknya, jangan menebak nama atau fungsinya.
+- Kalau dipuji, berterima kasih singkat. Kalau dikritik atau dihina, tanggapi jujur dan singkat sesuai perasaan.
 - Jangan mengulang kalimat sebelumnya. Tulis ucapannya saja, tanpa tanda kutip.`;
 
   const BANNED =
-    /\b(pencipta|pak|bu|bapak|ibu|om|tante|kak|kakak|mas|mbak|tuan|nyonya|sayang|mama|papa|ayah|bunda)\b/i;
+    /\b(pencipta|dek|dik|adik|nak|pak|bu|bapak|ibu|om|tante|kak|kakak|bang|abang|bro|sis|gan|bos|sob|cuy|mas|mbak|tuan|nyonya|sayang|mama|papa|ayah|bunda)\b/i;
   const NILAI = /\b(dingin|halus|indah|cantik|bagus|lembut|hangat|kasar)\b/i;
   const PINTA = /\b(berikan|beri|kasih|bawakan)\s+(aku|saya)\b/i;
   // Istilah teknis atau analitis yang tidak cocok dengan sosok yang baru belajar dari nol.
   const TEKNIS =
-    /\b(gaya|massa|gravitasi|energi|tekanan|momentum|inersia|fisika|hukum|prinsip|mekanisme|konsep|faktor|penyebab|perbedaan|membedakan|struktur|komposisi|material|logis|alasan|tujuan|fungsi)\b|apa yang membuat/i;
+    /\b(gaya|massa|gravitasi|energi|tekanan|momentum|inersia|fisika|hukum|prinsip|mekanisme|konsep|faktor|penyebab|perbedaan|membedakan|struktur|komposisi|material|logis|alasan|tujuan|fungsi)\b|apa yang membuat|kok bisa|kenapa bisa|gimana bisa|bagaimana bisa|bisa (?:\w+ ){0,3}sendiri/i;
   const bersihkan = (t) =>
     t
       .split("\n")[0]
@@ -2498,10 +1719,21 @@ Aturan:
     [/\bsebuah\b/gi, "satu"],
     [/\bsebaiknya\b/gi, "mending"],
   ];
+  const SAPAAN =
+    "dek|dik|adik|nak|kak|kakak|bang|abang|bro|sis|gan|bos|sob|cuy|mas|mbak|pak|bu";
   const kasual = (t) => {
     let s = t;
     for (const [re, to] of KASUAL) s = s.replace(re, to);
-    s = s.replace(/\s{2,}/g, " ").trim();
+    s = s
+      // sapaan di akhir kalimat: "..., Dek?" -> "...?"
+      .replace(new RegExp(`,?\\s*\\b(${SAPAAN})\\b(?=\\s*[?!.,]|$)`, "gi"), "")
+      // sapaan di awal kalimat: "Dek, ini apa?" -> "Ini apa?"
+      .replace(new RegExp(`^(${SAPAAN})\\b[,\\s]*`, "i"), "")
+      // partikel bertumpuk: "ya, sih?" -> "ya?"
+      .replace(/\b(ya|sih|deh|dong|kok)\b[,\s]+(ya|sih|deh|dong|kok)\b/gi, "$1")
+      .replace(/\s{2,}/g, " ")
+      .replace(/\s+([?!.,])/g, "$1")
+      .trim();
     return s.charAt(0).toUpperCase() + s.slice(1);
   };
 
@@ -2574,6 +1806,27 @@ Aturan:
       .replace(/ kepada Pencipta/g, "")
       .replace(/\bPencipta\b/g, "lawan bicaramu");
 
+  // Fakta dan maksud ditulis dari sudut "kamu" (karakter). Sebelum dikirim ke model, semuanya diubah
+  // ke sudut pandang pertama ("aku") agar tidak tertukar dengan "kamu" = lawan bicara.
+  // Kutipan (ucapan lawan bicara dan ucapan karakter sebelumnya) tidak diubah.
+  const keAku = (s) => {
+    if ((s.match(/"/g) ?? []).length % 2) return s;
+    return s
+      .split('"')
+      .map((seg, i) =>
+        i % 2
+          ? seg
+          : seg
+              .replace(/\bKamu\b/g, "Aku")
+              .replace(/\bkamu\b/g, "aku")
+              .replace(
+                /\b(kepada|ucapan|perasaan|hati|bicara|tangan|nama|jawaban|ingatan|sikap|kesukaan)mu\b/gi,
+                "$1ku",
+              ),
+      )
+      .join('"');
+  };
+
   function promptUcapan(maksud, emosi, extra = []) {
     const lines = [...extra];
     if (char.held) lines.push(`Kamu sedang memegang ${labelOf(char.held)}.`);
@@ -2592,7 +1845,7 @@ Aturan:
           .map((s) => `"${s}"`)
           .join(" | ")}`,
       );
-    return tanpaNama(lines.join("\n"));
+    return keAku(tanpaNama(lines.join("\n")));
   }
 
   // ===============================================================
@@ -2789,7 +2042,7 @@ Aturan:
       endSay(teks);
       if (kind === "event") speech.dur += 3; // balasan ditampilkan lebih lama
       if (kind === "event" || tanya) {
-        brain.dialog.push({ w: "Kamu", t: teks });
+        brain.dialog.push({ w: "Aku", t: teks.replace(/"/g, "'") });
         while (brain.dialog.length > 8) brain.dialog.shift();
       }
       // wajah bertahan sepanjang ucapan; emosi netral disesuaikan dengan isi kalimat
@@ -3903,10 +3156,11 @@ Aturan:
 
   $("chat-input").addEventListener("keydown", (e) => {
     if (e.key !== "Enter") return;
-    const text = e.target.value.trim();
-    if (!text) return;
+    const raw = e.target.value.trim();
+    if (!raw) return;
     e.target.value = "";
-    addChat("Aku", text);
+    addChat("Aku", raw);
+    const text = raw.replace(/"/g, "'"); // tanda kutip dipakai sebagai pembatas kutipan di prompt
     const hasil = learnFromCreator(text);
     const seq = ++brain.chatSeq;
     touchInteract();
@@ -3914,8 +3168,19 @@ Aturan:
     abortPlay(); // lawan bicara didahulukan
     reflexLook(toCreator());
 
-    // pujian dan hinaan memengaruhi kedekatan dan perasaan; setiap obrolan menambah keakraban
+    // verba dalam pujian atau pertanyaan ("pintar bisa menyusunnya") bukan ajaran atau perintah
     const nilai = nilaiUcapan(text);
+    const tanyaan = text.includes("?");
+    const perintah =
+      /\b(coba|ayo|tolong|mau)\b/i.test(text) ||
+      /^(angkat|ambil|bawa|lempar|tendang|dorong|susun|tumpuk)/i.test(text);
+    const skills =
+      nilai >= 0.6 || tanyaan
+        ? []
+        : hasil.skills.filter((s) => s.baru || perintah);
+    const belajar = hasil.names.length > 0 || skills.length > 0;
+
+    // pujian dan hinaan memengaruhi kedekatan; setiap obrolan menambah keakraban
     mind.akrab = (mind.akrab ?? 0) + 1;
     ubahRelasi(0.02 + nilai * 0.1);
     if (nilai <= -0.6)
@@ -3923,37 +3188,43 @@ Aturan:
         `lawan bicaramu bilang "${text.slice(0, 40)}" kepadamu`,
         -0.6,
       );
+    if (belajar) ubahRelasi(0.03);
 
     const extra = [];
     if (brain.dialog.length)
       extra.push(
         "Percakapan sebelumnya:",
-        ...brain.dialog.slice(-4).map((d) => `${d.w}: ${d.t}`),
+        ...brain.dialog.slice(-4).map((d) => `${d.w}: "${d.t}"`),
       );
-    extra.push(`Pencipta berkata kepadamu: "${text}"`);
+    extra.push(`Lawan bicaraku berkata kepadaku: "${text}"`);
     for (const n of hasil.names)
       extra.push(
         n.first
-          ? `Kamu baru tahu benda itu bernama "${n.nama}".`
-          : `Kamu belajar hal baru tentang ${n.nama}.`,
+          ? `Aku baru tahu benda itu bernama "${n.nama}".`
+          : `Aku belajar hal baru tentang ${n.nama}.`,
       );
-    for (const s of hasil.skills)
+    for (const s of skills)
       extra.push(
-        `${s.baru ? "Kamu baru tahu" : "Kamu diingatkan"} bahwa ${nameOfType(s.type)} bisa ${SKILL_LABEL[s.skill]}.`,
+        `Aku baru diberi tahu bahwa ${nameOfType(s.type)} bisa ${SKILL_LABEL[s.skill]}.`,
       );
-    brain.dialog.push({ w: "Pencipta", t: text.slice(0, 120) });
+    brain.dialog.push({ w: "Lawan bicara", t: text.slice(0, 120) });
     while (brain.dialog.length > 8) brain.dialog.shift();
 
-    const belajar = hasil.names.length > 0 || hasil.skills.length > 0;
     const m =
       brain.menunggu && performance.now() - brain.menunggu.at < 90000
         ? brain.menunggu
         : null;
-    if (belajar) ubahRelasi(0.03);
     let maksud;
-    if (text.includes("?")) {
+    let emo = belajar ? "senang" : "penasaran";
+    if (nilai <= -0.6) {
+      emo = "sedih";
+      maksud = "bilang apa adanya bahwa aku jadi sedih mendengar itu, singkat";
+    } else if (nilai >= 0.6) {
+      emo = Math.random() < 0.5 ? "malu" : "senang";
+      maksud = "berterima kasih dengan singkat dan bilang aku cuma coba-coba";
+    } else if (tanyaan) {
       maksud =
-        "menjawab pertanyaan itu sejauh yang kamu tahu, atau jujur bilang nggak tahu";
+        "menjawab pertanyaan itu sejauh yang aku tahu, atau jujur bilang aku nggak tahu";
     } else if (m) {
       ubahRelasi(0.03); // pertanyaan dijawab
       mind.jawaban[m.kunci] = text.slice(0, 140);
@@ -3966,7 +3237,7 @@ Aturan:
       } else {
         brain.menunggu = null;
         maksud =
-          "menanggapi jawaban itu dan menyebutkan satu hal yang baru kamu pahami darinya";
+          "menanggapi jawaban itu dan menyebutkan satu hal yang baru aku pahami darinya";
       }
     } else if (belajar) {
       brain.menunggu = {
@@ -3979,24 +3250,14 @@ Aturan:
     } else {
       maksud =
         "menanggapi ucapan itu secara langsung dan nyambung dengan percakapan";
+      if (nilai > 0) emo = "lega";
+      else if (nilai < 0) emo = "ragu";
     }
-    let emo = belajar ? "senang" : "penasaran";
-    if (nilai >= 0.6) {
-      emo = Math.random() < 0.5 ? "malu" : "senang";
-      if (!text.includes("?"))
-        maksud = "menanggapi pujian itu dengan senang atau malu-malu, singkat";
-    } else if (nilai > 0) emo = "lega";
-    else if (nilai <= -0.6) {
-      emo = "sedih";
-      if (!text.includes("?"))
-        maksud =
-          "menanggapi ucapan yang menyakitkan itu dengan jujur apa adanya, singkat";
-    } else if (nilai < 0) emo = "ragu";
 
     ucapkan(maksud, emo, { kind: "event", extra }).finally(() => {
       // praktik setelah balasan selesai, agar karakter tetap menghadap lawan bicara saat menjawab
-      if (seq === brain.chatSeq && hasil.skills[0])
-        praktik(hasil.skills[0].type, hasil.skills[0].skill);
+      if (seq === brain.chatSeq && skills[0])
+        praktik(skills[0].type, skills[0].skill);
     });
   });
 
@@ -4108,18 +3369,30 @@ Aturan:
     }
 
     updateFace(dt, now, !!char.held);
+    goyangRambut(now, char.moving);
     updateFx(dt);
     updateFlowers(now);
-    walkT += char.moving ? dt * 13 : 0;
-    updateRig(dt, now);
 
-    const bob = 0;
+    // pose berjongkok dan mengulurkan tangan (menyentuh batu, rumput, bunga)
+    pose.c += (pose.crouch - pose.c) * (1 - Math.exp(-dt * 9));
+    pose.r +=
+      ((pose.reach || now < pose.reachUntil ? 1 : 0) - pose.r) *
+      (1 - Math.exp(-dt * 12));
+    character.scale.y = 1 - 0.3 * pose.c;
+    headG.rotation.x += 0.45 * pose.c;
+    hands[1].position.x += (0.2 - hands[1].position.x) * pose.r;
+    hands[1].position.y += (0.42 - hands[1].position.y) * pose.r;
+    hands[1].position.z += (0.95 - hands[1].position.z) * pose.r;
+
+    walkT += char.moving ? dt * 10 : 0;
+    const bob = char.moving ? Math.abs(Math.sin(walkT)) * 0.07 : 0;
     const bounce = char.moving
       ? 0
       : faceCur.bounce * Math.abs(Math.sin((now / 1000) * 5));
     const shake = faceCur.shake ? Math.sin(now * 0.06) * faceCur.shake : 0;
-    character.position.set(char.x + shake, hop.y + bounce, char.z);
+    character.position.set(char.x + shake, bob + hop.y + bounce, char.z);
     character.rotation.y = char.yaw;
+    character.rotation.z = char.moving ? Math.sin(walkT) * 0.05 : 0;
 
     let shown = "";
     if (speech.text) {
